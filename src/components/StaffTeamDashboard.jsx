@@ -57,6 +57,7 @@ export default function StaffTeamDashboard({ user, teamId, onBack, onLogout, rea
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("resumen");
   const [resumenSubTab, setResumenSubTab] = useState("medias");
+  const [planSubTab, setPlanSubTab] = useState("calendario");
   const [selectedPlayer, setSelectedPlayer] = useState(null);
   const [showExport, setShowExport] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -147,7 +148,6 @@ export default function StaffTeamDashboard({ user, teamId, onBack, onLogout, rea
     ...(teamKind === "equipo" ? [{ id: "plantilla", label: "Plantilla" }] : []),
     { id: "resumen", label: "Datos de Carga" },
     { id: "calendario", label: "Planificación" },
-    ...(!readOnly ? [{ id: "readaptacion", label: "🩹 Readaptación" }] : []),
     ...(!readOnly || viewerCanSeeMessages ? [{ id: "mensajes", label: "Avisos", badge: unreadCount > 0 ? unreadCount : null }] : []),
     { id: "fisicos", label: teamKind === "individual" ? "Datos Atleta" : teamKind === "grupo" ? "Datos Atletas" : teamGender === "femenino" ? "Datos Jugadoras" : "Datos Jugadores" },
     { id: "ajustes", label: "Ajustes" },
@@ -444,11 +444,23 @@ export default function StaffTeamDashboard({ user, teamId, onBack, onLogout, rea
       )}
 
       {tab === "calendario" && (
-        <CoachCalendarEditor team={teamWithPhotos} sessions={sessions} onSessionsChange={refreshData} readOnly={readOnly && !viewerCanEditCalendar} displayNames={displayNames} coachName={user?.display_name || user?.displayName || user?.username || ""} teamGender={teamGender} playerProfiles={playerProfiles} coachUsername={team.coachUsername || user?.username || ""} />
-      )}
-
-      {tab === "readaptacion" && (
-        <ReadaptacionPanel team={team} roster={enrichedRosterForTeam} onTeamUpdate={handleTeamUpdate} />
+        <>
+          {!readOnly && (
+            <div style={{ display: "flex", gap: 4, background: COLORS.panelRaised, borderRadius: 10, padding: 4, marginBottom: 14 }}>
+              {[{ id: "calendario", label: "Planificación" }, { id: "readaptacion", label: "RTP/Readaptación" }].map((t) => (
+                <button key={t.id} onClick={() => setPlanSubTab(t.id)} style={{ flex: 1, padding: "7px 0", borderRadius: 7, border: "none", fontSize: 11, fontWeight: 600, background: planSubTab === t.id ? COLORS.panel : "transparent", color: planSubTab === t.id ? COLORS.text : COLORS.textDim, cursor: "pointer" }}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {planSubTab === "calendario" && (
+            <CoachCalendarEditor team={teamWithPhotos} sessions={sessions} onSessionsChange={refreshData} readOnly={readOnly && !viewerCanEditCalendar} displayNames={displayNames} coachName={user?.display_name || user?.displayName || user?.username || ""} teamGender={teamGender} playerProfiles={playerProfiles} coachUsername={team.coachUsername || user?.username || ""} />
+          )}
+          {planSubTab === "readaptacion" && !readOnly && (
+            <ReadaptacionPanel team={team} roster={enrichedRosterForTeam} onTeamUpdate={handleTeamUpdate} />
+          )}
+        </>
       )}
 
       {tab === "mensajes" && (
