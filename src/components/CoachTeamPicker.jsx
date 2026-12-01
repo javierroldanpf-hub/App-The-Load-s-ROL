@@ -4,6 +4,7 @@ import { COLORS, TEAM_KINDS, DEFAULT_POSITIONS } from "@/lib/constants";
 import { genTeamCode } from "@/lib/utils";
 import { inputStyle, primaryBtn, ghostBtn } from "@/lib/utils";
 import { getTeam, saveTeam, getTeamIdByCode, saveUser, getSession } from "@/lib/db";
+import SessionDetailModal from "./SessionDetailModal";
 import { SPORTS, SPORT_EMOJIS } from "@/lib/pitchPositions";
 import TopBar from "./TopBar";
 import Avatar from "./Avatar";
@@ -21,6 +22,7 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [todaySessions, setTodaySessions] = useState({});
+  const [sessionModal, setSessionModal] = useState(null); // { teamIdx, teamsWithSession }
   const [creating, setCreating] = useState(false);
   const [editingTeamId, setEditingTeamId] = useState(null);
   const [editingName, setEditingName] = useState("");
@@ -140,45 +142,89 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
       </div>
 
       {/* Carrusel sesiones de hoy */}
-      {!loading && Object.keys(todaySessions).length > 0 && (
-        <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: COLORS.text, opacity: 0.5, letterSpacing: 1, textTransform: "uppercase", marginBottom: 8 }}>Sesión de hoy</div>
-          <div style={{ display: "flex", gap: 10, overflowX: "auto", paddingBottom: 6 }}>
-            {teams.filter((t) => todaySessions[t.teamId]).map((t) => {
-              const sess = todaySessions[t.teamId];
-              const kindDef = TEAM_KINDS[t.kind || "equipo"];
-              const blocks = sess.blocks || [];
-              const hasContent = blocks.length > 0 || sess.sessionType;
-              return (
-                <div key={t.teamId} onClick={() => onEnterTeam(t.teamId)} style={{ flexShrink: 0, width: 220, background: COLORS.panel, border: `1px solid ${COLORS.line}`, borderRadius: 14, padding: "12px 14px", cursor: "pointer", transition: "border-color 0.2s" }}
-                  onMouseEnter={(e) => e.currentTarget.style.borderColor = COLORS.lime}
-                  onMouseLeave={(e) => e.currentTarget.style.borderColor = COLORS.line}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-                    <Avatar name={t.name} photoUrl={t.crestUrl} size={28} square />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 12, fontWeight: 700, color: COLORS.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.name}</div>
-                      <div style={{ fontSize: 10, color: COLORS.text, opacity: 0.5 }}>{kindDef.label}</div>
+      {!loading && Object.keys(todaySessions).length > 0 && (() => {
+        const teamsWithSession = teams.filter((t) => todaySessions[t.teamId]);
+        const today = todayStr();
+        return (
+          <div style={{ marginBottom: 20 }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: COLORS.text, opacity: 0.5, letterSpacing: 1, textTransform: "uppercase", marginBottom: 8 }}>Sesión de hoy</div>
+            <div style={{ display: "flex", gap: 10, overflowX: "auto", paddingBottom: 6 }}>
+              {teamsWithSession.map((t, idx) => {
+                const sess = todaySessions[t.teamId];
+                const kindDef = TEAM_KINDS[t.kind || "equipo"];
+                const blocks = sess.blocks || [];
+                return (
+                  <div key={t.teamId}
+                    onClick={() => setSessionModal({ teamIdx: idx, teamsWithSession, today })}
+                    style={{ flexShrink: 0, width: 220, background: COLORS.panel, border: `1px solid ${COLORS.line}`, borderRadius: 14, padding: "12px 14px", cursor: "pointer", transition: "border-color 0.2s" }}
+                    onMouseEnter={(e) => e.currentTarget.style.borderColor = COLORS.lime}
+                    onMouseLeave={(e) => e.currentTarget.style.borderColor = COLORS.line}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                      <Avatar name={t.name} photoUrl={t.crestUrl} size={28} square />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: COLORS.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.name}</div>
+                        <div style={{ fontSize: 10, color: COLORS.text, opacity: 0.5 }}>{kindDef.label}</div>
+                      </div>
+                      {sess.sessionType && <SessionTypeBadge type={sess.sessionType} />}
                     </div>
-                    {sess.sessionType && <SessionTypeBadge type={sess.sessionType} />}
+                    {blocks.length > 0 ? (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                        {blocks.slice(0, 3).map((b, i) => (
+                          <div key={i} style={{ fontSize: 10, color: COLORS.text, opacity: 0.7, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>· {b.title || b.type || "Bloque"}</div>
+                        ))}
+                        {blocks.length > 3 && <div style={{ fontSize: 10, color: COLORS.text, opacity: 0.4 }}>+{blocks.length - 3} más</div>}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 10, color: COLORS.text, opacity: 0.4 }}>Sin bloques</div>
+                    )}
                   </div>
-                  {blocks.length > 0 ? (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                      {blocks.slice(0, 3).map((b, i) => (
-                        <div key={i} style={{ fontSize: 10, color: COLORS.text, opacity: 0.7, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          · {b.title || b.type || "Bloque"}
-                        </div>
-                      ))}
-                      {blocks.length > 3 && <div style={{ fontSize: 10, color: COLORS.text, opacity: 0.4 }}>+{blocks.length - 3} más</div>}
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: 10, color: COLORS.text, opacity: 0.4 }}>{hasContent ? "Sin bloques" : "Sin contenido registrado"}</div>
-                  )}
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
+
+      {/* Modal detalle sesión con navegación entre equipos */}
+      {sessionModal && (() => {
+        const { teamIdx, teamsWithSession, today } = sessionModal;
+        const team = teamsWithSession[teamIdx];
+        const sess = todaySessions[team.teamId];
+        const hasPrev = teamIdx > 0;
+        const hasNext = teamIdx < teamsWithSession.length - 1;
+        return (
+          <div style={{ position: "fixed", inset: 0, zIndex: 1000, display: "flex", flexDirection: "column" }}>
+            {/* Backdrop */}
+            <div onClick={() => setSessionModal(null)} style={{ position: "absolute", inset: 0, background: "rgba(0,0,0,0.75)" }} />
+            {/* Modal container */}
+            <div style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: "column", height: "100%", maxWidth: 480, margin: "0 auto", width: "100%", padding: "16px 0 0" }}>
+              {/* Equipo header + navegación */}
+              <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 16px 10px", flexShrink: 0 }}>
+                <button onClick={() => setSessionModal((m) => ({ ...m, teamIdx: m.teamIdx - 1 }))} disabled={!hasPrev} style={{ background: "none", border: "none", color: hasPrev ? COLORS.lime : "transparent", fontSize: 22, cursor: hasPrev ? "pointer" : "default", padding: "4px 8px", lineHeight: 1 }}>‹</button>
+                <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 8 }}>
+                  <Avatar name={team.name} photoUrl={team.crestUrl} size={28} square />
+                  <div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.text }}>{team.name}</div>
+                    <div style={{ fontSize: 10, color: COLORS.text, opacity: 0.5 }}>{teamIdx + 1} de {teamsWithSession.length}</div>
+                  </div>
+                </div>
+                <button onClick={() => setSessionModal((m) => ({ ...m, teamIdx: m.teamIdx + 1 }))} disabled={!hasNext} style={{ background: "none", border: "none", color: hasNext ? COLORS.lime : "transparent", fontSize: 22, cursor: hasNext ? "pointer" : "default", padding: "4px 8px", lineHeight: 1 }}>›</button>
+                <button onClick={() => setSessionModal(null)} style={{ background: "none", border: "none", color: COLORS.text, fontSize: 20, cursor: "pointer", padding: "4px 6px", lineHeight: 1 }}>✕</button>
+              </div>
+              {/* Session detail (scrollable) */}
+              <div style={{ flex: 1, overflowY: "auto" }}>
+                <SessionDetailModal
+                  date={today}
+                  session={sess}
+                  onClose={() => setSessionModal(null)}
+                  isEquipo={(team.kind || "equipo") === "equipo"}
+                  embedded
+                />
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {loading ? (
         <div style={{ color: COLORS.text, textAlign: "center", fontSize: 14 }}>Cargando equipos...</div>

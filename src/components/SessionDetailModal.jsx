@@ -16,7 +16,7 @@ function getBlocks(description) {
   return [];
 }
 
-export default function SessionDetailModal({ date, session, onClose, user, refreshData, isEquipo = false }) {
+export default function SessionDetailModal({ date, session, onClose, user, refreshData, isEquipo = false, embedded = false }) {
   const intensity = session.isRest ? INTENSITY_LEVELS["descanso"] : (INTENSITY_LEVELS[session.intensity] || INTENSITY_LEVELS["amarillo"]);
 
   const existingBlocks = getBlocks(session.description);
@@ -183,14 +183,10 @@ export default function SessionDetailModal({ date, session, onClose, user, refre
     return null;
   };
 
-  return (
-    <div style={{
-      position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "flex",
-      alignItems: "center", justifyContent: "center", padding: "1.5rem", zIndex: 50,
-    }}>
+  const inner = (
       <div style={{
-        background: COLORS.panel, border: `1px solid ${COLORS.line}`, borderRadius: 16,
-        padding: "1.5rem", width: "100%", maxWidth: 420, maxHeight: "85vh", overflowY: "auto",
+        background: COLORS.panel, border: embedded ? "none" : `1px solid ${COLORS.line}`, borderRadius: embedded ? 0 : 16,
+        padding: "1.5rem", width: "100%", maxWidth: embedded ? "100%" : 420, maxHeight: embedded ? "none" : "85vh", overflowY: embedded ? "visible" : "auto",
       }}>
         <div style={{ fontSize: 13, color: COLORS.text, marginBottom: 4 }}>{weekdayLabel(date)}</div>
         <div style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 600, fontSize: 18, marginBottom: 14 }}>{fmtDateLong(date)}</div>
@@ -231,8 +227,18 @@ export default function SessionDetailModal({ date, session, onClose, user, refre
             <div style={{ fontSize: 13, color: COLORS.text, whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{note}</div>
           </div>
         )}
-        <button onClick={onClose} style={primaryBtn(false)}>Cerrar</button>
+        {!embedded && <button onClick={onClose} style={primaryBtn(false)}>Cerrar</button>}
       </div>
+  );
+
+  if (embedded) return inner;
+
+  return (
+    <div style={{
+      position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "flex",
+      alignItems: "center", justifyContent: "center", padding: "1.5rem", zIndex: 50,
+    }}>
+      {inner}
     </div>
   );
 }
