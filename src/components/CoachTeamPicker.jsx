@@ -3,15 +3,24 @@ import { useState, useEffect, useCallback } from "react";
 import { COLORS, TEAM_KINDS, DEFAULT_POSITIONS } from "@/lib/constants";
 import { genTeamCode } from "@/lib/utils";
 import { inputStyle, primaryBtn, ghostBtn } from "@/lib/utils";
-import { getTeam, saveTeam, getTeamIdByCode, saveUser } from "@/lib/db";
+import { getTeam, saveTeam, getTeamIdByCode, saveUser, getSession } from "@/lib/db";
 import { SPORTS, SPORT_EMOJIS } from "@/lib/pitchPositions";
 import TopBar from "./TopBar";
 import Avatar from "./Avatar";
 import ImageUploadButton from "./ImageUploadButton";
 
+function todayStr() { return new Date().toISOString().slice(0, 10); }
+
+function SessionTypeBadge({ type }) {
+  const map = { "MD": { label: "MD", color: "#ef4444" }, "MD-1": { label: "MD-1", color: "#f97316" }, "MD-2": { label: "MD-2", color: "#fbbf24" }, "MD-3": { label: "MD-3", color: "#a3e635" }, "MD+1": { label: "MD+1", color: "#34d399" }, "MD+2": { label: "MD+2", color: "#22d3ee" }, "MD(H)": { label: "MD(H)", color: "#ef4444" }, "MD(A)": { label: "MD(A)", color: "#ef4444" }, "Libre": { label: "Libre", color: "#6b7280" } };
+  const def = map[type] || { label: type || "Sesión", color: COLORS.lime };
+  return <span style={{ fontSize: 10, fontWeight: 700, color: def.color, background: def.color + "22", borderRadius: 5, padding: "2px 6px" }}>{def.label}</span>;
+}
+
 export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLogout }) {
   const [teams, setTeams] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [todaySessions, setTodaySessions] = useState({});
   const [creating, setCreating] = useState(false);
   const [editingTeamId, setEditingTeamId] = useState(null);
   const [editingName, setEditingName] = useState("");
@@ -25,7 +34,12 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
   const loadTeams = useCallback(async () => {
     setLoading(true);
     const loaded = await Promise.all(teamIds.map((id) => getTeam(id)));
-    setTeams(loaded.filter(Boolean));
+    const validTeams = loaded.filter(Boolean);
+    setTeams(validTeams);
+    // Load today's sessions for all teams
+    const today = todayStr();
+    const sessEntries = await Promise.all(validTeams.map(async (t) => [t.teamId, await getSession(t.teamId, today)]));
+    setTodaySessions(Object.fromEntries(sessEntries.filter(([, s]) => s)));
     setLoading(false);
   }, [JSON.stringify(teamIds)]);
 
@@ -124,6 +138,47 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
           onUserUpdate(updated);
         }} />
       </div>
+
+      {/* Carrusel sesiones de hoy */}
+      {!loading && Object.keys(todaySessions).length > 0 && (
+        <div style={{ marginBottom: 20 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, color: COLORS.text, opacity: 0.5, letterSpacing: 1, textTransform: "uppercase", marginBottom: 8 }}>Sesión de hoy</div>
+          <div style={{ display: "flex", gap: 10, overflowX: "auto", paddingBottom: 6 }}>
+            {teams.filter((t) => todaySessions[t.teamId]).map((t) => {
+              const sess = todaySessions[t.teamId];
+              const kindDef = TEAM_KINDS[t.kind || "equipo"];
+              const blocks = sess.blocks || [];
+              const hasContent = blocks.length > 0 || sess.sessionType;
+              return (
+                <div key={t.teamId} onClick={() => onEnterTeam(t.teamId)} style={{ flexShrink: 0, width: 220, background: COLORS.panel, border: `1px solid ${COLORS.line}`, borderRadius: 14, padding: "12px 14px", cursor: "pointer", transition: "border-color 0.2s" }}
+                  onMouseEnter={(e) => e.currentTarget.style.borderColor = COLORS.lime}
+                  onMouseLeave={(e) => e.currentTarget.style.borderColor = COLORS.line}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                    <Avatar name={t.name} photoUrl={t.crestUrl} size={28} square />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: COLORS.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.name}</div>
+                      <div style={{ fontSize: 10, color: COLORS.text, opacity: 0.5 }}>{kindDef.label}</div>
+                    </div>
+                    {sess.sessionType && <SessionTypeBadge type={sess.sessionType} />}
+                  </div>
+                  {blocks.length > 0 ? (
+                    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                      {blocks.slice(0, 3).map((b, i) => (
+                        <div key={i} style={{ fontSize: 10, color: COLORS.text, opacity: 0.7, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          · {b.title || b.type || "Bloque"}
+                        </div>
+                      ))}
+                      {blocks.length > 3 && <div style={{ fontSize: 10, color: COLORS.text, opacity: 0.4 }}>+{blocks.length - 3} más</div>}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 10, color: COLORS.text, opacity: 0.4 }}>{hasContent ? "Sin bloques" : "Sin contenido registrado"}</div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <div style={{ color: COLORS.text, textAlign: "center", fontSize: 14 }}>Cargando equipos...</div>

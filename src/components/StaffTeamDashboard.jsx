@@ -25,6 +25,7 @@ import SquadTab from "./SquadTab";
 import HiitPrescriptorModal from "./HiitPrescriptorModal";
 import SpacesCalculatorModal from "./SpacesCalculatorModal";
 import InjuryIndexPanel from "./InjuryIndexPanel";
+import ReadaptacionPanel from "./ReadaptacionPanel";
 
 function PhysicalTab({ teamWithPhotos, allPhysical, onTeamUpdate, playerProfiles, readOnly = false }) {
   const [physTab, setPhysTab] = useState("datos");
@@ -146,6 +147,7 @@ export default function StaffTeamDashboard({ user, teamId, onBack, onLogout, rea
     ...(teamKind === "equipo" ? [{ id: "plantilla", label: "Plantilla" }] : []),
     { id: "resumen", label: "Datos de Carga" },
     { id: "calendario", label: "Planificación" },
+    ...(!readOnly ? [{ id: "readaptacion", label: "🩹 Readaptación" }] : []),
     ...(!readOnly || viewerCanSeeMessages ? [{ id: "mensajes", label: "Avisos", badge: unreadCount > 0 ? unreadCount : null }] : []),
     { id: "fisicos", label: teamKind === "individual" ? "Datos Atleta" : teamKind === "grupo" ? "Datos Atletas" : teamGender === "femenino" ? "Datos Jugadoras" : "Datos Jugadores" },
     { id: "ajustes", label: "Ajustes" },
@@ -443,6 +445,10 @@ export default function StaffTeamDashboard({ user, teamId, onBack, onLogout, rea
 
       {tab === "calendario" && (
         <CoachCalendarEditor team={teamWithPhotos} sessions={sessions} onSessionsChange={refreshData} readOnly={readOnly && !viewerCanEditCalendar} displayNames={displayNames} coachName={user?.display_name || user?.displayName || user?.username || ""} teamGender={teamGender} playerProfiles={playerProfiles} coachUsername={team.coachUsername || user?.username || ""} />
+      )}
+
+      {tab === "readaptacion" && (
+        <ReadaptacionPanel team={team} roster={enrichedRosterForTeam} onTeamUpdate={handleTeamUpdate} />
       )}
 
       {tab === "mensajes" && (
