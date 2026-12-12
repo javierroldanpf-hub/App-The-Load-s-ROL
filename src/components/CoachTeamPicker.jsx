@@ -12,9 +12,9 @@ import ImageUploadButton from "./ImageUploadButton";
 
 function todayStr() { return new Date().toISOString().slice(0, 10); }
 
-function SessionTypeBadge({ type }) {
+function SessionTypeBadge({ type, fallbackColor }) {
   const map = { "MD": { label: "MD", color: "#ef4444" }, "MD-1": { label: "MD-1", color: "#f97316" }, "MD-2": { label: "MD-2", color: "#fbbf24" }, "MD-3": { label: "MD-3", color: "#a3e635" }, "MD+1": { label: "MD+1", color: "#34d399" }, "MD+2": { label: "MD+2", color: "#22d3ee" }, "MD(H)": { label: "MD(H)", color: "#ef4444" }, "MD(A)": { label: "MD(A)", color: "#ef4444" }, "Libre": { label: "Libre", color: "#6b7280" } };
-  const def = map[type] || { label: type || "Sesión", color: COLORS.lime };
+  const def = map[type] || { label: type || "Sesión", color: fallbackColor || COLORS.lime };
   return <span style={{ fontSize: 10, fontWeight: 700, color: def.color, background: def.color + "22", borderRadius: 5, padding: "2px 6px" }}>{def.label}</span>;
 }
 
@@ -157,7 +157,8 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
                 const sess = todaySessions[t.teamId];
                 const kindDef = TEAM_KINDS[t.kind || "equipo"];
                 const blocks = sess.blocks || [];
-                const typeColor = typeColorMap[sess.sessionType] || INTENSITY_LEVELS[sess.intensity]?.color || COLORS.lime;
+                const sessIntensity = sess.intensity || sess.individualSessions?.[0]?.intensity;
+                const typeColor = typeColorMap[sess.sessionType] || INTENSITY_LEVELS[sessIntensity]?.color || COLORS.lime;
                 return (
                   <div key={t.teamId}
                     onClick={() => setSessionModal({ teamIdx: idx, teamsWithSession, today })}
@@ -170,7 +171,7 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
                         <div style={{ fontSize: 12, fontWeight: 700, color: COLORS.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.name}</div>
                         <div style={{ fontSize: 10, color: COLORS.text, opacity: 0.5 }}>{kindDef.label}</div>
                       </div>
-                      {sess.sessionType && <SessionTypeBadge type={sess.sessionType} />}
+                      {sess.sessionType && <SessionTypeBadge type={sess.sessionType} fallbackColor={typeColor} />}
                     </div>
                     {blocks.length > 0 ? (
                       <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
