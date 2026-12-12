@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
-import { COLORS, TEAM_KINDS, DEFAULT_POSITIONS } from "@/lib/constants";
+import { COLORS, TEAM_KINDS, DEFAULT_POSITIONS, INTENSITY_LEVELS } from "@/lib/constants";
 import { genTeamCode } from "@/lib/utils";
 import { inputStyle, primaryBtn, ghostBtn } from "@/lib/utils";
 import { getTeam, saveTeam, getTeamIdByCode, saveUser, getSession } from "@/lib/db";
@@ -146,7 +146,7 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
         const typeColorMap = { "MD": "#ef4444", "MD-1": "#f97316", "MD-2": "#fbbf24", "MD-3": "#a3e635", "MD-4": "#86efac", "MD-5": "#6ee7b7", "MD+1": "#34d399", "MD+2": "#22d3ee", "MD(H)": "#ef4444", "MD(A)": "#ef4444" };
         const teamsWithSession = teams.filter((t) => {
           const s = todaySessions[t.teamId];
-          return s && s.sessionType !== "Libre";
+          return s && !s.isRest && s.sessionType !== "Libre";
         });
         const today = todayStr();
         return (
@@ -157,7 +157,7 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
                 const sess = todaySessions[t.teamId];
                 const kindDef = TEAM_KINDS[t.kind || "equipo"];
                 const blocks = sess.blocks || [];
-                const typeColor = typeColorMap[sess.sessionType] || COLORS.lime;
+                const typeColor = typeColorMap[sess.sessionType] || INTENSITY_LEVELS[sess.intensity]?.color || COLORS.lime;
                 return (
                   <div key={t.teamId}
                     onClick={() => setSessionModal({ teamIdx: idx, teamsWithSession, today })}
