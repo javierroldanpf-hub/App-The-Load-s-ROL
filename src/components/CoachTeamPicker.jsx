@@ -143,7 +143,11 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
 
       {/* Carrusel sesiones de hoy */}
       {!loading && Object.keys(todaySessions).length > 0 && (() => {
-        const teamsWithSession = teams.filter((t) => todaySessions[t.teamId]);
+        const typeColorMap = { "MD": "#ef4444", "MD-1": "#f97316", "MD-2": "#fbbf24", "MD-3": "#a3e635", "MD-4": "#86efac", "MD-5": "#6ee7b7", "MD+1": "#34d399", "MD+2": "#22d3ee", "MD(H)": "#ef4444", "MD(A)": "#ef4444" };
+        const teamsWithSession = teams.filter((t) => {
+          const s = todaySessions[t.teamId];
+          return s && s.sessionType !== "Libre";
+        });
         const today = todayStr();
         return (
           <div style={{ marginBottom: 20 }}>
@@ -153,12 +157,13 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
                 const sess = todaySessions[t.teamId];
                 const kindDef = TEAM_KINDS[t.kind || "equipo"];
                 const blocks = sess.blocks || [];
+                const typeColor = typeColorMap[sess.sessionType] || COLORS.lime;
                 return (
                   <div key={t.teamId}
                     onClick={() => setSessionModal({ teamIdx: idx, teamsWithSession, today })}
-                    style={{ flexShrink: 0, width: 220, background: COLORS.panel, border: `1px solid ${COLORS.line}`, borderRadius: 14, padding: "12px 14px", cursor: "pointer", transition: "border-color 0.2s" }}
-                    onMouseEnter={(e) => e.currentTarget.style.borderColor = COLORS.lime}
-                    onMouseLeave={(e) => e.currentTarget.style.borderColor = COLORS.line}>
+                    style={{ flexShrink: 0, width: 220, background: COLORS.panel, border: `1px solid ${typeColor}66`, borderRadius: 14, padding: "12px 14px", cursor: "pointer", transition: "border-color 0.2s" }}
+                    onMouseEnter={(e) => e.currentTarget.style.borderColor = typeColor}
+                    onMouseLeave={(e) => e.currentTarget.style.borderColor = typeColor + "66"}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
                       <Avatar name={t.name} photoUrl={t.crestUrl} size={28} square />
                       <div style={{ flex: 1, minWidth: 0 }}>
