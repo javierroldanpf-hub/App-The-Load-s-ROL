@@ -13,9 +13,10 @@ import ImageUploadButton from "./ImageUploadButton";
 function todayStr() { return new Date().toISOString().slice(0, 10); }
 
 function SessionTypeBadge({ type, fallbackColor }) {
-  const map = { "MD": { label: "MD", color: "#ef4444" }, "MD-1": { label: "MD-1", color: "#f97316" }, "MD-2": { label: "MD-2", color: "#fbbf24" }, "MD-3": { label: "MD-3", color: "#a3e635" }, "MD+1": { label: "MD+1", color: "#34d399" }, "MD+2": { label: "MD+2", color: "#22d3ee" }, "MD(H)": { label: "MD(H)", color: "#ef4444" }, "MD(A)": { label: "MD(A)", color: "#ef4444" }, "Libre": { label: "Libre", color: "#6b7280" } };
-  const def = map[type] || { label: type || "Sesión", color: fallbackColor || COLORS.lime };
-  return <span style={{ fontSize: 10, fontWeight: 700, color: def.color, background: def.color + "22", borderRadius: 5, padding: "2px 6px" }}>{def.label}</span>;
+  const matchMap = { "MD": "#ef4444", "MD(H)": "#ef4444", "MD(A)": "#ef4444" };
+  const color = matchMap[type] || fallbackColor || COLORS.lime;
+  const label = type || "Sesión";
+  return <span style={{ fontSize: 10, fontWeight: 700, color, background: color + "22", borderRadius: 5, padding: "2px 6px" }}>{label}</span>;
 }
 
 export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLogout }) {
