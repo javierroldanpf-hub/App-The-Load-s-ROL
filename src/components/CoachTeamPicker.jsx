@@ -143,7 +143,7 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
 
       {/* Carrusel sesiones de hoy */}
       {!loading && Object.keys(todaySessions).length > 0 && (() => {
-        const typeColorMap = { "MD": "#ef4444", "MD-1": "#f97316", "MD-2": "#fbbf24", "MD-3": "#a3e635", "MD-4": "#86efac", "MD-5": "#6ee7b7", "MD+1": "#34d399", "MD+2": "#22d3ee", "MD(H)": "#ef4444", "MD(A)": "#ef4444" };
+        const matchTypeColors = { "MD": "#ef4444", "MD(H)": "#ef4444", "MD(A)": "#ef4444" };
         const teamsWithSession = teams.filter((t) => {
           const s = todaySessions[t.teamId];
           return s && !s.isRest && s.sessionType !== "Libre";
@@ -158,7 +158,7 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
                 const kindDef = TEAM_KINDS[t.kind || "equipo"];
                 const blocks = sess.blocks || [];
                 const sessIntensity = sess.intensity || sess.individualSessions?.[0]?.intensity;
-                const typeColor = typeColorMap[sess.sessionType] || INTENSITY_LEVELS[sessIntensity]?.color || COLORS.lime;
+                const typeColor = matchTypeColors[sess.sessionType] || INTENSITY_LEVELS[sessIntensity]?.color || COLORS.lime;
                 return (
                   <div key={t.teamId}
                     onClick={() => setSessionModal({ teamIdx: idx, teamsWithSession, today })}

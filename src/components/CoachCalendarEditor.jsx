@@ -1116,7 +1116,7 @@ export default function CoachCalendarEditor({ team, sessions, onSessionsChange, 
             const hasResult = matchInfo && matchInfo.resultText;
             return (
           <div style={{ borderRadius: 7, overflow: "hidden", background: intensity ? intensity.dark : COLORS.panelRaised }}>
-            <div onClick={() => setSessionChoiceDate(date)} style={{ padding: "6px 6px", cursor: "pointer", minHeight: 32 }}>
+            <div onClick={() => setViewDetail(date)} style={{ padding: "6px 6px", cursor: "pointer", minHeight: 32 }}>
               <div style={{ fontSize: viewMode === "week" ? 12 : 10, fontWeight: 700, color: intensity ? intensity.color : COLORS.textFaint, fontFamily: "'Oswald', sans-serif" }}>
                 {session.isRest ? "Descanso" : session.sessionType}
               </div>
@@ -1467,7 +1467,7 @@ export default function CoachCalendarEditor({ team, sessions, onSessionsChange, 
                     const wkHasScore = wkMatchInfo && (wkMatchInfo.scoreHome !== "" || wkMatchInfo.scoreAway !== "");
                     return (
                     <div style={{ borderRadius: 6, overflow: "hidden", width: "100%", background: intensity ? intensity.dark : COLORS.panelRaised }}>
-                      <div onClick={() => setSessionChoiceDate(date)} style={{ padding: "5px 3px", textAlign: "center", cursor: "pointer" }}>
+                      <div onClick={() => setViewDetail(date)} style={{ padding: "5px 3px", textAlign: "center", cursor: "pointer" }}>
                         <div style={{ fontFamily: "'Oswald', sans-serif", fontSize: 11, fontWeight: 600, color: intensity ? intensity.color : COLORS.textFaint }}>{session.isRest ? "Descanso" : session.sessionType}</div>
                         {(team.kind || "equipo") === "equipo" ? (
                           <>
@@ -1611,7 +1611,7 @@ export default function CoachCalendarEditor({ team, sessions, onSessionsChange, 
         />
       )}
       {viewDetail && sessionByDate[viewDetail] && (
-        <SessionDetailModal date={viewDetail} session={sessionByDate[viewDetail]} onClose={() => setViewDetail(null)} isEquipo={(team.kind || "equipo") === "equipo"} />
+        <SessionDetailModal date={viewDetail} session={sessionByDate[viewDetail]} onClose={() => setViewDetail(null)} onEdit={!readOnly ? () => { openEditor(viewDetail); setViewDetail(null); } : undefined} isEquipo={(team.kind || "equipo") === "equipo"} />
       )}
       {squadDate && (
         <SquadModal

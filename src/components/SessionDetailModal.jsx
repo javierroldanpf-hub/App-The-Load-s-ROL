@@ -6,6 +6,27 @@ import { saveSession } from "@/lib/db";
 import StatusPill from "./StatusPill";
 
 const ATHLETE_NOTE_BLOCK_NAME = "Nota del atleta";
+
+function IndSessionCard({ s, compact = false }) {
+  const intens = INTENSITY_LEVELS[s.intensity] || INTENSITY_LEVELS["amarillo"];
+  const blocks = s.blocks || [];
+  return (
+    <div style={{ background: COLORS.panelRaised, border: `1px solid ${intens.color}44`, borderRadius: 10, padding: compact ? "8px 10px" : "12px 14px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+        <div style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 700, fontSize: compact ? 12 : 14, color: intens.color }}>{s.title}</div>
+        {s.duration > 0 && <div style={{ fontSize: 10, color: COLORS.text, opacity: 0.7 }}>{s.duration} min</div>}
+      </div>
+      {s.players?.length > 0 && <div style={{ fontSize: 10, color: COLORS.text, opacity: 0.7, marginBottom: compact ? 0 : 6 }}>{s.players.join(", ")}</div>}
+      {!compact && blocks.length > 0 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 6 }}>
+          {blocks.map((b, i) => (
+            <div key={i} style={{ fontSize: 11, color: COLORS.text }}>· {b.name || b.title || `Bloque ${i + 1}`}{b.duration ? ` (${b.duration} min)` : ""}</div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 const STRENGTH_BLOCK_TYPES = ["FUERZA", "HIIT", "EMOM", "AMRAP", "MOVEMENT PREP", "METABÓLICO"];
 
 function getBlocks(description) {
@@ -16,7 +37,7 @@ function getBlocks(description) {
   return [];
 }
 
-export default function SessionDetailModal({ date, session, onClose, user, refreshData, isEquipo = false, embedded = false }) {
+export default function SessionDetailModal({ date, session, onClose, onEdit, user, refreshData, isEquipo = false, embedded = false }) {
   const intensity = session.isRest ? INTENSITY_LEVELS["descanso"] : (INTENSITY_LEVELS[session.intensity] || INTENSITY_LEVELS["amarillo"]);
 
   const existingBlocks = getBlocks(session.description);
@@ -24,6 +45,10 @@ export default function SessionDetailModal({ date, session, onClose, user, refre
   const [note, setNote] = useState(existingNoteBlock?.content || "");
   const [savingNote, setSavingNote] = useState(false);
   const [noteSaved, setNoteSaved] = useState(false);
+
+  const indSessions = (session.individualSessions || []).filter((s) => s.title);
+  const [indView, setIndView] = useState("single"); // "single" | "grid"
+  const [indIdx, setIndIdx] = useState(0);
 
   const handleSaveNote = async () => {
     setSavingNote(true);
@@ -220,6 +245,37 @@ export default function SessionDetailModal({ date, session, onClose, user, refre
           </div>
         )}
 
+        {/* Sesiones individuales */}
+        {indSessions.length > 0 && (
+          <div style={{ marginBottom: 18 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: COLORS.text, textTransform: "uppercase", letterSpacing: 0.5 }}>Sesiones individuales ({indSessions.length})</div>
+              {indSessions.length > 1 && (
+                <div style={{ display: "flex", gap: 4 }}>
+                  <button onClick={() => setIndView("single")} style={{ padding: "3px 8px", borderRadius: 6, border: `1px solid ${indView === "single" ? COLORS.lime : COLORS.line}`, background: indView === "single" ? COLORS.limeDark : "transparent", color: indView === "single" ? COLORS.lime : COLORS.text, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>1×1</button>
+                  <button onClick={() => setIndView("grid")} style={{ padding: "3px 8px", borderRadius: 6, border: `1px solid ${indView === "grid" ? COLORS.lime : COLORS.line}`, background: indView === "grid" ? COLORS.limeDark : "transparent", color: indView === "grid" ? COLORS.lime : COLORS.text, fontSize: 11, fontWeight: 600, cursor: "pointer" }}>⊞ Grid</button>
+                </div>
+              )}
+            </div>
+            {indView === "single" ? (
+              <div>
+                {indSessions.length > 1 && (
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                    <button onClick={() => setIndIdx((i) => Math.max(0, i - 1))} disabled={indIdx === 0} style={{ background: "none", border: "none", color: indIdx > 0 ? COLORS.lime : COLORS.line, fontSize: 20, cursor: indIdx > 0 ? "pointer" : "default", padding: "0 8px" }}>‹</button>
+                    <span style={{ fontSize: 11, color: COLORS.text }}>{indIdx + 1} / {indSessions.length}</span>
+                    <button onClick={() => setIndIdx((i) => Math.min(indSessions.length - 1, i + 1))} disabled={indIdx === indSessions.length - 1} style={{ background: "none", border: "none", color: indIdx < indSessions.length - 1 ? COLORS.lime : COLORS.line, fontSize: 20, cursor: indIdx < indSessions.length - 1 ? "pointer" : "default", padding: "0 8px" }}>›</button>
+                  </div>
+                )}
+                <IndSessionCard s={indSessions[Math.min(indIdx, indSessions.length - 1)]} />
+              </div>
+            ) : (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 8 }}>
+                {indSessions.slice(0, 4).map((s, i) => <IndSessionCard key={i} s={s} compact />)}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Nota del atleta solo lectura (para el entrenador: cuando no hay user = vista coach, o user distinto del atleta) */}
         {!user && note && (
           <div style={{ marginBottom: 16, background: COLORS.panelRaised, border: `1px solid ${COLORS.lime}44`, borderRadius: 10, padding: "12px 14px" }}>
@@ -227,7 +283,10 @@ export default function SessionDetailModal({ date, session, onClose, user, refre
             <div style={{ fontSize: 13, color: COLORS.text, whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{note}</div>
           </div>
         )}
-        {!embedded && <button onClick={onClose} style={primaryBtn(false)}>Cerrar</button>}
+        <div style={{ display: "flex", gap: 8 }}>
+          {!embedded && onEdit && <button onClick={onEdit} style={{ flex: 1, padding: "11px 0", borderRadius: 10, border: "none", background: COLORS.lime, color: "#14171c", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>✎ Editar</button>}
+          {!embedded && <button onClick={onClose} style={{ flex: 1, ...primaryBtn(false) }}>Cerrar</button>}
+        </div>
       </div>
   );
 
