@@ -213,8 +213,18 @@ export default function SessionDetailModal({ date, session, onClose, onEdit, use
         background: COLORS.panel, border: embedded ? "none" : `1px solid ${COLORS.line}`, borderRadius: embedded ? 0 : 16,
         padding: "1.5rem", width: "100%", maxWidth: embedded ? "100%" : 420, maxHeight: embedded ? "none" : "85vh", overflowY: embedded ? "visible" : "auto",
       }}>
-        <div style={{ fontSize: 13, color: COLORS.text, marginBottom: 4 }}>{weekdayLabel(date)}</div>
-        <div style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 600, fontSize: 18, marginBottom: 14 }}>{fmtDateLong(date)}</div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
+          <div>
+            <div style={{ fontSize: 13, color: COLORS.text, marginBottom: 2 }}>{weekdayLabel(date)}</div>
+            <div style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 600, fontSize: 18 }}>{fmtDateLong(date)}</div>
+          </div>
+          {!embedded && (
+            <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0 }}>
+              {onEdit && <button onClick={onEdit} style={{ padding: "6px 14px", borderRadius: 20, border: "none", background: COLORS.lime, color: "#14171c", fontWeight: 700, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", gap: 5 }}><span>✎</span> Editar</button>}
+              <button onClick={onClose} style={{ padding: "6px 10px", borderRadius: 20, border: `1px solid ${COLORS.line}`, background: "transparent", color: COLORS.text, fontWeight: 700, fontSize: 15, cursor: "pointer", lineHeight: 1 }}>✕</button>
+            </div>
+          )}
+        </div>
         <div style={{
           background: intensity.dark, borderRadius: 10, padding: "12px 14px", marginBottom: 14,
           display: "flex", justifyContent: "space-between", alignItems: "center",
@@ -283,10 +293,6 @@ export default function SessionDetailModal({ date, session, onClose, onEdit, use
             <div style={{ fontSize: 13, color: COLORS.text, whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{note}</div>
           </div>
         )}
-        <div style={{ display: "flex", gap: 8 }}>
-          {!embedded && onEdit && <button onClick={onEdit} style={{ flex: 1, padding: "11px 0", borderRadius: 10, border: "none", background: COLORS.lime, color: "#14171c", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>✎ Editar</button>}
-          {!embedded && <button onClick={onClose} style={{ flex: 1, ...primaryBtn(false) }}>Cerrar</button>}
-        </div>
       </div>
   );
 
