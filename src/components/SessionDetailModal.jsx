@@ -220,7 +220,7 @@ export default function SessionDetailModal({ date, session, onClose, onEdit, use
           </div>
           {!embedded && (
             <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0 }}>
-              {onEdit && <button onClick={onEdit} style={{ padding: "6px 14px", borderRadius: 20, border: "none", background: COLORS.lime, color: "#14171c", fontWeight: 700, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", gap: 5 }}><span>🖊</span> Editar</button>}
+              {onEdit && <button onClick={onEdit} style={{ padding: "6px 14px", borderRadius: 20, border: "none", background: COLORS.lime, color: "#14171c", fontWeight: 700, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", gap: 5 }}><span>✏️</span> Editar</button>}
               <button onClick={onClose} style={{ padding: "6px 10px", borderRadius: 20, border: `1px solid ${COLORS.line}`, background: "transparent", color: COLORS.text, fontWeight: 700, fontSize: 15, cursor: "pointer", lineHeight: 1 }}>✕</button>
             </div>
           )}
