@@ -169,7 +169,7 @@ export default function SessionDetailModal({ date, session, onClose, onEdit, use
                           {t.imageBase64 && (
                             <tr key={`${t.id || ti}-img`} style={{ borderBottom: `1px solid ${COLORS.line}` }}>
                               <td colSpan={6} style={{ padding: "6px 7px" }}>
-                                <img src={t.imageBase64} alt={`Tarea ${ti + 1}`} style={{ maxWidth: 200, maxHeight: 120, objectFit: "contain", borderRadius: 6 }} />
+                                <img src={t.imageBase64} alt={`Tarea ${ti + 1}`} style={{ maxWidth: "100%", maxHeight: 260, objectFit: "contain", borderRadius: 6 }} />
                               </td>
                             </tr>
                           )}

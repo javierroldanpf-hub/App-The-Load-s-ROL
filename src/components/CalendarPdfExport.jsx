@@ -517,7 +517,7 @@ function SessionContent({ team, session, date, coachName }) {
                         {t.imageBase64 && (
                           <tr key={`${t.id || ti}-img`} style={{ borderBottom: `1px solid ${D.line}` }}>
                             <td colSpan={6} style={{ padding: "8px 8px" }}>
-                              <img src={t.imageBase64} alt={`Tarea ${ti + 1}`} style={{ maxWidth: 200, maxHeight: 150, objectFit: "contain", borderRadius: 6, display: "block" }} />
+                              <img src={t.imageBase64} alt={`Tarea ${ti + 1}`} style={{ maxWidth: "100%", maxHeight: 220, objectFit: "contain", borderRadius: 6, display: "block" }} />
                             </td>
                           </tr>
                         )}
