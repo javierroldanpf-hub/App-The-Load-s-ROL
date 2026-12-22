@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
 import { COLORS, TEAM_KINDS, DEFAULT_POSITIONS, INTENSITY_LEVELS } from "@/lib/constants";
-import { genTeamCode } from "@/lib/utils";
+import { genTeamCode, todayStr } from "@/lib/utils";
 import { inputStyle, primaryBtn, ghostBtn } from "@/lib/utils";
 import { getTeam, saveTeam, getTeamIdByCode, saveUser, getSession, countUnreadMessages } from "@/lib/db";
 import SessionDetailModal from "./SessionDetailModal";
@@ -10,7 +10,17 @@ import TopBar from "./TopBar";
 import Avatar from "./Avatar";
 import ImageUploadButton from "./ImageUploadButton";
 
-function todayStr() { return new Date().toISOString().slice(0, 10); }
+// Nombres de los bloques de la sesión (van dentro de description, en JSON)
+function sessionSummary(description) {
+  let parsed = null;
+  try { parsed = JSON.parse(description || "{}"); } catch { /* texto plano */ }
+  const names = (blocks, prefix) => (blocks || [])
+    .filter((b) => b.name !== "Nota del atleta" && (b.name || b.content || b.exercises?.length || b.tasks?.length))
+    .map((b, i) => prefix + (b.name || b.blockType || `Bloque ${i + 1}`));
+  const lines = [...names(parsed?.blocks, ""), ...names(parsed?.doble?.blocks, "2ª · ")];
+  if (!lines.length && parsed?.rivalText) lines.push(`vs ${parsed.rivalText}`);
+  return lines;
+}
 
 function SessionTypeBadge({ type, fallbackColor }) {
   const matchMap = { "MD": "#ef4444", "MD(H)": "#ef4444", "MD(A)": "#ef4444" };
@@ -160,7 +170,7 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
               {teamsWithSession.map((t, idx) => {
                 const sess = todaySessions[t.teamId];
                 const kindDef = TEAM_KINDS[t.kind || "equipo"];
-                const blocks = sess.blocks || [];
+                const blocks = sessionSummary(sess.description);
                 const sessIntensity = sess.intensity || sess.individualSessions?.[0]?.intensity;
                 const typeColor = matchTypeColors[sess.sessionType] || INTENSITY_LEVELS[sessIntensity]?.color || COLORS.lime;
                 return (
@@ -180,7 +190,7 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
                     {blocks.length > 0 ? (
                       <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                         {blocks.slice(0, 3).map((b, i) => (
-                          <div key={i} style={{ fontSize: 10, color: COLORS.text, opacity: 0.7, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>· {b.title || b.type || "Bloque"}</div>
+                          <div key={i} style={{ fontSize: 10, color: COLORS.text, opacity: 0.7, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>· {b}</div>
                         ))}
                         {blocks.length > 3 && <div style={{ fontSize: 10, color: COLORS.text, opacity: 0.4 }}>+{blocks.length - 3} más</div>}
                       </div>
