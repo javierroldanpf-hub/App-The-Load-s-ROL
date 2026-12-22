@@ -1,6 +1,7 @@
 "use client";
 import { useState, useMemo } from "react";
 import { COLORS } from "@/lib/constants";
+import { latestByPlayer as latestValuesByPlayer } from "@/lib/physical";
 import { physicalQuadrantMetricOptions, extractPhysicalMetricValue } from "@/lib/utils";
 import { saveTeam } from "@/lib/db";
 
@@ -302,11 +303,8 @@ export default function PhysicalQuadrantSection({ team, physicalEntries, onTeamU
     return [{ ...DEFAULT_QUADRANT, name: "Cuadrante 1", xKey: firstX, yKey: firstY }];
   }, [team.quadrantConfigs, metricOptions]);
 
-  const latestByPlayer = useMemo(() => {
-    const map = {};
-    physicalEntries.forEach((e) => { if (!map[e.username] || e.date > map[e.username].date) map[e.username] = e; });
-    return map;
-  }, [physicalEntries]);
+  // Último valor de cada test por jugador (un test suelto no vacía el cuadrante)
+  const latestByPlayer = useMemo(() => latestValuesByPlayer(physicalEntries), [physicalEntries]);
 
   const roster = team.roster || [];
 

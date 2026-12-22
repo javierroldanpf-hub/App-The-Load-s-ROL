@@ -169,18 +169,25 @@ const VOLLEY = {
   positions: ["Colocador", "Opuesto", "Receptor", "Central", "Líbero"],
 };
 
-const GPS_APP = {
-  id: "gps", field: null, lines: [], gkLine: null, defLine: null, defaultFormation: null,
-  classify: () => null,
-  formations: [],
-  slotLabel: () => "",
-  positions: [],
+const RG7_LINES = ["fr", "hv", "tq"];
+const RG7 = mkF(RG7_LINES);
+const RUGBY_SEVEN = {
+  id: "rugby7", field: "rugby", lines: RG7_LINES, gkLine: null, defLine: null, defaultFormation: "Rugby 7",
+  classify: (position) => {
+    const slot = RUGBY.classify(position);
+    if (!slot) return null;
+    const line = { fr: "fr", sl: "fr", tr: "fr", hv: "hv", tq: "tq", fb: "tq" }[slot.line];
+    return { line, order: slot.order };
+  },
+  formations: [RG7("Rugby 7", [0.6, 1, 1.4], [0.8, 1.2], [0.8, 1.2])],
+  slotLabel: (slot) => (slot.line === "fr" ? (slot.order < 0.8 ? "Pilier izq." : slot.order > 1.2 ? "Pilier der." : "Talonador") : slot.line === "hv" ? (slot.order < 1 ? "Apertura" : "Medio melé") : slot.order < 1 ? "Centro" : "Ala"),
+  positions: ["Pilier", "Talonador", "Medio melé", "Apertura", "Centro", "Ala"],
 };
 
-const PROFILE_BY_SPORT = { "Fútbol": FOOTBALL, "Hockey": HOCKEY, "Fútbol sala": FUTSAL, "Baloncesto": BASKETBALL, "Balonmano": HANDBALL, "Rugby": RUGBY, "Voleibol": VOLLEY, "GPS/App": GPS_APP };
+const PROFILE_BY_SPORT = { "Fútbol": FOOTBALL, "Hockey": HOCKEY, "Fútbol sala": FUTSAL, "Baloncesto": BASKETBALL, "Balonmano": HANDBALL, "Rugby": RUGBY, "Rugby Seven": RUGBY_SEVEN, "Voleibol": VOLLEY };
 for (const pr of Object.values(PROFILE_BY_SPORT)) pr.lineIdx = idxOf(pr.lines);
 
-export const SPORT_EMOJIS = { "Fútbol": "⚽", "Hockey": "🏑", "Fútbol sala": "🏃", "Baloncesto": "🏀", "Balonmano": "🤾", "Rugby": "🏉", "Voleibol": "🏐", "GPS/App": "📡" };
+export const SPORT_EMOJIS = { "Fútbol": "⚽", "Hockey": "🏑", "Fútbol sala": "🏃", "Baloncesto": "🏀", "Balonmano": "🤾", "Rugby": "🏉", "Voleibol": "🏐", "Rugby Seven": "7️⃣" };
 
 export const SPORTS = Object.keys(PROFILE_BY_SPORT);
 

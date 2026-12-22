@@ -49,3 +49,6 @@ input::placeholder { color: #5a6470; }
 .no-arrows::-webkit-outer-spin-button,
 .no-arrows::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .no-arrows { -moz-appearance: textfield; }
+
+/* Botones: en pantallas estrechas queda solo el emoji */
+@media (max-width: 600px) { .tb-label { display: none; } }

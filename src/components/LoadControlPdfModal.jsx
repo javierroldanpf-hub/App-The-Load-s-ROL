@@ -3,7 +3,7 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import { COLORS, INTENSITY_LEVELS } from "@/lib/constants";
 import {
   todayStr, addDays, fmtDateShort, fmtDateLong, sessionLoad, acwr, acwrStatus, mean,
-  monotony, trainingStress, variability, weightedWellnessScore, mondayOf, weekDates, weekNumberFrom, weekdayLabel,
+  monotony, trainingStress, variability, weightedWellnessScore, mondayOf, weekDates, weekNumberFrom, seasonStartFor, weekdayLabel,
 } from "@/lib/utils";
 import { loadMesocycles } from "@/lib/db";
 import Avatar from "./Avatar";
@@ -63,7 +63,7 @@ export default function LoadControlPdfModal({ team, wellness, rpe, sessions, onC
   const roster = team.roster || [];
   const weekMonday = mondayOf(today);
   const weekDays = weekDates(weekMonday);
-  const effectiveFirstMonday = team?.firstMonday || weekMonday;
+  const effectiveFirstMonday = seasonStartFor(team, weekMonday) || weekMonday;
   const weekNum = weekNumberFrom(effectiveFirstMonday, weekMonday);
 
   /* Sesión especial esta semana */

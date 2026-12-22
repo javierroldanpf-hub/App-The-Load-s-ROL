@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { COLORS, WELLNESS_FIELDS, INTENSITY_LEVELS } from "@/lib/constants";
-import { todayStr, mondayOf, addDays, weekDates, weekNumberFrom, fmtDateShort, weekdayLabel, weightedWellnessScore, rpeStatus, mean } from "@/lib/utils";
+import { todayStr, mondayOf, addDays, weekDates, weekNumberFrom, seasonStartFor, fmtDateShort, weekdayLabel, weightedWellnessScore, rpeStatus, mean } from "@/lib/utils";
 
 function MetricCard({ label, value, color, subtitle }) {
   return (
@@ -203,11 +203,11 @@ export default function TeamAveragesPanel({ team, wellness, rpe, sessions, displ
   const effectiveFirstMonday = team?.firstMonday || mondayOf(today);
 
   const [wWeekMonday, setWWeekMonday] = useState(mondayOf(today));
-  const wWeekNum = weekNumberFrom(effectiveFirstMonday, wWeekMonday);
+  const wWeekNum = weekNumberFrom(seasonStartFor(team, wWeekMonday) || effectiveFirstMonday, wWeekMonday);
   const wDays = weekDates(wWeekMonday);
 
   const [rWeekMonday, setRWeekMonday] = useState(mondayOf(today));
-  const rWeekNum = weekNumberFrom(effectiveFirstMonday, rWeekMonday);
+  const rWeekNum = weekNumberFrom(seasonStartFor(team, rWeekMonday) || effectiveFirstMonday, rWeekMonday);
   const rDays = weekDates(rWeekMonday);
 
   const [metricPeriod, setMetricPeriod] = useState("today");
@@ -360,7 +360,7 @@ export default function TeamAveragesPanel({ team, wellness, rpe, sessions, displ
   const PERIOD_LABELS = { today: "Hoy", week: "Última semana", month: "Últimos 28 días" };
 
   const currentWeekMonday = mondayOf(today);
-  const currentWeekNum = weekNumberFrom(effectiveFirstMonday, currentWeekMonday);
+  const currentWeekNum = weekNumberFrom(seasonStartFor(team, currentWeekMonday) || effectiveFirstMonday, currentWeekMonday);
   const currentWeekSunday = addDays(currentWeekMonday, 6);
   const periodSubtitle = useMemo(() => {
     if (metricPeriod === "today") {

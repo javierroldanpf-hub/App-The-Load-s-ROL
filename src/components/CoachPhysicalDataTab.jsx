@@ -3,6 +3,8 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { COLORS, RM_EXERCISES, PERFORMANCE_METRICS, EXTERNAL_LOAD_METRICS } from "@/lib/constants";
 import { todayStr, fmtDateLong, extractPhysicalMetricValue, physicalQuadrantMetricOptions } from "@/lib/utils";
 import { loadPlayerPhysicalHistory, savePhysicalEntry, saveTeam, getLatestWeight, loadPlayerWeightHistory } from "@/lib/db";
+import { mergeLatest, latestByPlayer as latestValuesByPlayer } from "@/lib/physical";
+import { TestDayModal, ExcelImportModal, RosterCards } from "./PhysicalBulk";
 import { getCycleWeek, CYCLE_WEEKS, showCycle, setPlayerCycle, getPlayerCycle } from "@/lib/cycle";
 import Avatar from "./Avatar";
 import PhysicalDataView from "./PhysicalDataView";
@@ -18,8 +20,7 @@ function PdfQuadrantChart({ cfg, allPhysical, player, team }) {
   const plotW = svgSize - pad * 2;
   const plotH = svgSize - pad * 2;
 
-  const latestByPlayer = {};
-  allPhysical.forEach((e) => { if (!latestByPlayer[e.username] || e.date > latestByPlayer[e.username].date) latestByPlayer[e.username] = e; });
+  const latestByPlayer = latestValuesByPlayer(allPhysical);
 
   const allPoints = Object.entries(latestByPlayer).map(([username, e]) => ({
     username,
@@ -578,7 +579,7 @@ function PhysicalDataForm({ player, team, existing, onSave, onCancel, saving }) 
 
   const handleSubmit = () => {
     const allCustomTestValues = Object.fromEntries(Object.entries(customTestValues).map(([k, v]) => [k, toNum(v)]));
-    const entry = { teamId: team.teamId, username: player.username, date, ts: Date.now(), customTestValues: allCustomTestValues, customGpsValues: {} };
+    const entry = { teamId: team.teamId, username: player.username, date, ts: Date.now(), customTestValues: allCustomTestValues, customGpsValues: date === initial.date ? (initial.customGpsValues || {}) : {} };
     [...RM_EXERCISES, ...PERFORMANCE_METRICS, ...EXTERNAL_LOAD_METRICS].forEach((f) => { entry[f.key] = toNum(vals[f.key]); });
     entry.cod505Right = toNum(vals.cod505Right);
     entry.cod505Left  = toNum(vals.cod505Left);
@@ -858,7 +859,7 @@ function CycleEditor({ profile, team, username, readOnly, onTeamUpdate }) {
   );
 }
 
-function CoachPlayerPhysicalEditor({ player, team, onBack, profile, onTeamUpdate, allPhysical = [], readOnly = false }) {
+function CoachPlayerPhysicalEditor({ player, team, onBack, profile, onTeamUpdate, onDataSaved, allPhysical = [], readOnly = false }) {
   const [history, setHistory] = useState([]);
   const [bodyWeight, setBodyWeight] = useState(null);
   const [weightHistory, setWeightHistory] = useState([]);
@@ -896,6 +897,7 @@ function CoachPlayerPhysicalEditor({ player, team, onBack, profile, onTeamUpdate
         if (onTeamUpdate) onTeamUpdate({ ...effectiveTeam, ...updatedFields });
       }
       await refresh();
+      await onDataSaved?.();
       setSubTab("ver");
       setEditEntry(null);
     }
@@ -907,6 +909,10 @@ function CoachPlayerPhysicalEditor({ player, team, onBack, profile, onTeamUpdate
 
   const age = profile?.birthDate ? Math.floor((Date.now() - new Date(profile.birthDate)) / (1000 * 60 * 60 * 24 * 365.25)) : null;
   const fmtDate = (d) => { if (!d) return null; const [y, m, day] = d.split("-"); return `${day}/${m}/${y}`; };
+
+  // Con varias mediciones, la primera vista reúne el último valor de cada test
+  const views = history.length > 1 ? [{ ...mergeLatest(history), isCurrent: true }, ...history] : history;
+  const shown = views[selectedHistIdx] || views[0];
 
   return (
     <div>
@@ -989,7 +995,7 @@ function CoachPlayerPhysicalEditor({ player, team, onBack, profile, onTeamUpdate
                 background: "transparent", color: COLORS.text, fontWeight: 600, fontSize: 12, cursor: "pointer",
               }}>Exportar PDF</button>
             )}
-            {!readOnly && <button onClick={() => { setEditEntry(history[selectedHistIdx] || null); setSubTab("editar"); }} style={{
+            {!readOnly && <button onClick={() => { setEditEntry(shown?.isCurrent ? history[0] : shown || null); setSubTab("editar"); }} style={{
               padding: "7px 14px", borderRadius: 10, border: "none",
               background: COLORS.lime, color: "#14171c", fontWeight: 700, fontSize: 12, cursor: "pointer",
             }}>Añadir / Editar</button>}
@@ -1003,21 +1009,21 @@ function CoachPlayerPhysicalEditor({ player, team, onBack, profile, onTeamUpdate
                 <div style={{ marginBottom: 14 }}>
                   <div style={{ fontSize: 11, color: COLORS.text, marginBottom: 8 }}>Historial de mediciones</div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {history.map((e, i) => (
-                      <button key={e.date} onClick={() => setSelectedHistIdx(i)} style={{
+                    {views.map((e, i) => (
+                      <button key={e.isCurrent ? "actual" : e.date} onClick={() => setSelectedHistIdx(i)} style={{
                         background: selectedHistIdx === i ? COLORS.lime : COLORS.panelRaised,
                         border: `1px solid ${selectedHistIdx === i ? COLORS.lime : COLORS.line}`,
                         borderRadius: 8, padding: "6px 12px", fontSize: 12,
                         color: selectedHistIdx === i ? "#14171c" : COLORS.text, cursor: "pointer", fontWeight: selectedHistIdx === i ? 700 : 400,
                       }}>
-                        {fmtDateLong(e.date)}
+                        {e.isCurrent ? "⭐ Actual" : fmtDateLong(e.date)}
                       </button>
                     ))}
                   </div>
                 </div>
               )}
-              <div style={{ fontSize: 11, color: COLORS.text, marginBottom: 14 }}>Medición: {fmtDateLong(history[selectedHistIdx]?.date)}</div>
-              <PhysicalDataView entry={history[selectedHistIdx]} bodyWeight={bodyWeight} customTestDefs={effectiveTeam.customTestDefs || []} customGpsDefs={effectiveTeam.customGpsDefs || []} sectionOrder={effectiveTeam.customTestSectionOrder} itemOrder={effectiveTeam.customTestItemOrder} />
+              <div style={{ fontSize: 11, color: COLORS.text, marginBottom: 14 }}>{shown?.isCurrent ? "Último valor registrado de cada test" : `Medición: ${fmtDateLong(shown?.date)}`}</div>
+              <PhysicalDataView entry={shown} bodyWeight={bodyWeight} customTestDefs={effectiveTeam.customTestDefs || []} customGpsDefs={effectiveTeam.customGpsDefs || []} sectionOrder={effectiveTeam.customTestSectionOrder} itemOrder={effectiveTeam.customTestItemOrder} />
             </div>
           )}
         </>
@@ -1032,11 +1038,11 @@ function CoachPlayerPhysicalEditor({ player, team, onBack, profile, onTeamUpdate
         />
       )}
 
-      {showPdf && history[selectedHistIdx] && (
+      {showPdf && shown && (
         <PhysicalPdfModal
           player={player}
           team={effectiveTeam}
-          entry={history[selectedHistIdx]}
+          entry={shown}
           bodyWeight={bodyWeight}
           profile={profile}
           allPhysical={allPhysical}
@@ -1142,10 +1148,7 @@ function TeamPhysicalExportModal({ team, playerProfiles, allPhysical, onClose })
   const pages = [];
   for (let i = 0; i < roster.length; i += PLAYERS_PER_PAGE) pages.push(roster.slice(i, i + PLAYERS_PER_PAGE));
 
-  const latestEntryFor = (username) => {
-    const entries = allPhysical.filter((e) => e.username === username);
-    return entries.reduce((best, e) => (!best || e.date > best.date) ? e : best, null);
-  };
+  const latestEntryFor = (username) => mergeLatest(allPhysical.filter((e) => e.username === username));
 
   const handlePdf = async () => {
     setDownloading(true);
@@ -1310,9 +1313,10 @@ function TeamPhysicalExportModal({ team, playerProfiles, allPhysical, onClose })
   );
 }
 
-export default function CoachPhysicalDataTab({ team, onTeamUpdate, playerProfiles = {}, selectedPlayer = null, onSelectPlayer, allPhysical = [], readOnly = false }) {
+export default function CoachPhysicalDataTab({ team, onTeamUpdate, onDataSaved, playerProfiles = {}, selectedPlayer = null, onSelectPlayer, allPhysical = [], readOnly = false }) {
   const setSelectedPlayer = onSelectPlayer || (() => {});
   const [showTeamExport, setShowTeamExport] = useState(false);
+  const [bulk, setBulk] = useState(null); // "test" | "excel"
 
   const roster = team.roster || [];
 
@@ -1320,7 +1324,7 @@ export default function CoachPhysicalDataTab({ team, onTeamUpdate, playerProfile
     return (
       <div>
         <button onClick={() => setSelectedPlayer(null)} style={{ background: "none", border: "none", color: COLORS.text, fontSize: 13, cursor: "pointer", marginBottom: 16 }}>← Volver</button>
-        <CoachPlayerPhysicalEditor player={selectedPlayer} team={team} onBack={() => setSelectedPlayer(null)} profile={playerProfiles[selectedPlayer.username] || null} onTeamUpdate={readOnly ? null : onTeamUpdate} allPhysical={allPhysical} readOnly={readOnly} />
+        <CoachPlayerPhysicalEditor player={selectedPlayer} team={team} onBack={() => setSelectedPlayer(null)} profile={playerProfiles[selectedPlayer.username] || null} onTeamUpdate={readOnly ? null : onTeamUpdate} onDataSaved={onDataSaved} allPhysical={allPhysical} readOnly={readOnly} />
       </div>
     );
   }
@@ -1335,34 +1339,26 @@ export default function CoachPhysicalDataTab({ team, onTeamUpdate, playerProfile
           onClose={() => setShowTeamExport(false)}
         />
       )}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 18 }}>
+      {bulk === "test" && <TestDayModal team={team} allPhysical={allPhysical} onTeamUpdate={onTeamUpdate} onDataSaved={onDataSaved} onClose={() => setBulk(null)} />}
+      {bulk === "excel" && <ExcelImportModal team={team} onTeamUpdate={onTeamUpdate} onDataSaved={onDataSaved} onClose={() => setBulk(null)} />}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, marginBottom: 14 }}>
         <div style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 600, fontSize: 17, color: COLORS.text }}>Datos físicos</div>
         {roster.length > 0 && (
-          <button onClick={() => setShowTeamExport(true)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "7px 13px", borderRadius: 9, border: `1px solid ${COLORS.line}`, background: COLORS.panelRaised, color: COLORS.text, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
-            <svg width="13" height="13" viewBox="0 0 512 512" fill="none" stroke={COLORS.lime} strokeWidth="36" strokeLinecap="round" strokeLinejoin="round"><path d="M320 48H80a32 32 0 0 0-32 32v352a32 32 0 0 0 32 32h352a32 32 0 0 0 32-32V192z"/><path d="M320 48v144h144"/><line x1="176" y1="320" x2="336" y2="320"/><polyline points="272,256 336,320 272,384"/></svg>
-            Exportar equipo
-          </button>
+          <div style={{ display: "flex", gap: 6 }}>
+            {!readOnly && (
+              <>
+                <button onClick={() => setBulk("test")} title="Hacer test" aria-label="Hacer test" style={{ padding: "8px 14px", borderRadius: 9, border: "none", background: COLORS.lime, color: "#14171c", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>📝<span className="tb-label"> Hacer test</span></button>
+                <button onClick={() => setBulk("excel")} title="Subir Excel" aria-label="Subir Excel" style={{ padding: "8px 13px", borderRadius: 9, border: `1px solid ${COLORS.lime}`, background: COLORS.limeDark, color: COLORS.lime, fontSize: 12, fontWeight: 700, cursor: "pointer" }}>📥<span className="tb-label"> Subir Excel</span></button>
+              </>
+            )}
+            <button onClick={() => setShowTeamExport(true)} title="Exportar equipo" aria-label="Exportar equipo" style={{ padding: "8px 13px", borderRadius: 9, border: `1px solid ${COLORS.line}`, background: COLORS.panelRaised, color: COLORS.text, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>📤<span className="tb-label"> Exportar equipo</span></button>
+          </div>
         )}
       </div>
       {roster.length === 0 ? (
         <div style={{ color: COLORS.text, fontSize: 14, textAlign: "center", padding: "2rem 0" }}>El equipo no tiene jugadores registrados.</div>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          {roster.map((player) => (
-            <button key={player.username} onClick={() => setSelectedPlayer(player)} style={{
-              display: "flex", alignItems: "center", gap: 12, background: COLORS.panel,
-              border: `1px solid ${COLORS.line}`, borderRadius: 14, padding: "0.9rem 1rem",
-              textAlign: "left", cursor: "pointer", width: "100%",
-            }}>
-              <Avatar name={player.displayName || player.username} photoUrl={player.photoUrl} size={40} isInjured={(team.injuredPlayers || []).includes(player.username)} />
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 600, fontSize: 14, color: COLORS.text }}>{player.displayName || player.username}</div>
-                <div style={{ fontSize: 12, color: COLORS.text }}>{team.isTrainingGroup ? ((team.playerSpecificTests || {})[player.username] || "Sin modalidad") : (player.position || "Sin posición")}</div>
-              </div>
-              <span style={{ color: COLORS.text, fontSize: 13 }}>›</span>
-            </button>
-          ))}
-        </div>
+        <RosterCards team={team} allPhysical={allPhysical} onSelect={setSelectedPlayer} />
       )}
     </div>
   );

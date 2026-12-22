@@ -43,6 +43,22 @@ export function weekNumberFrom(firstMonday, targetMonday) {
   // No week 0: before week 1 goes directly to -1
   return diffWeeks >= 0 ? diffWeeks + 1 : diffWeeks;
 }
+/** Lunes de la semana 1 de la temporada a la que pertenece una semana (null si no hay ninguna). */
+export function seasonStartFor(team, monday) {
+  const starts = [team?.firstMonday, ...(team?.seasons || []).map((s) => s.firstMonday)].filter(Boolean).sort();
+  if (!starts.length) return null;
+  return [...starts].reverse().find((s) => s <= monday) || starts[0];
+}
+/** "26/27" a partir del lunes de la semana 1 (la temporada empieza en verano). */
+export function seasonName(firstMonday) {
+  const y = Number(firstMonday.slice(0, 4));
+  const start = Number(firstMonday.slice(5, 7)) >= 6 ? y : y - 1;
+  return `${String(start).slice(2)}/${String(start + 1).slice(2)}`;
+}
+/** Segunda sesión del día (doble sesión), guardada dentro de la descripción. */
+export function getDoble(description) {
+  try { return JSON.parse(description || "{}").doble || null; } catch { return null; }
+}
 export function fmtDateLong(dateStr) {
   const d = new Date(dateStr + "T00:00:00");
   return d.toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });

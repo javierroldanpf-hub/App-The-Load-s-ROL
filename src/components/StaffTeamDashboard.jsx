@@ -12,6 +12,7 @@ import CoachCalendarEditor from "./CoachCalendarEditor";
 import MessagesTab from "./MessagesTab";
 import CoachPhysicalDataTab, { CustomMetricEditor } from "./CoachPhysicalDataTab";
 import PhysicalQuadrantSection from "./PhysicalQuadrantSection";
+import { ProgressView } from "./PhysicalBulk";
 import LoadControlPanel from "./LoadControlPanel";
 import MonthlyLoadPanel from "./MonthlyLoadPanel";
 import TeamAveragesPanel, { ColorLegend } from "./TeamAveragesPanel";
@@ -27,14 +28,14 @@ import SpacesCalculatorModal from "./SpacesCalculatorModal";
 import InjuryIndexPanel from "./InjuryIndexPanel";
 import ReadaptacionPanel from "./ReadaptacionPanel";
 
-function PhysicalTab({ teamWithPhotos, allPhysical, onTeamUpdate, playerProfiles, readOnly = false }) {
+function PhysicalTab({ teamWithPhotos, allPhysical, onTeamUpdate, onDataSaved, playerProfiles, initialPlayer = null, readOnly = false }) {
   const [physTab, setPhysTab] = useState("datos");
-  const [selectedPlayer, setSelectedPlayer] = useState(null);
+  const [selectedPlayer, setSelectedPlayer] = useState(initialPlayer);
 
   return (
     <div>
       <div style={{ display: "flex", gap: 6, marginBottom: 18, background: COLORS.panelRaised, borderRadius: 10, padding: 4 }}>
-        {[{ id: "datos", label: "Datos físicos" }, { id: "cuadrante", label: "Cuadrante" }].map((t) => (
+        {[{ id: "datos", label: "Datos físicos" }, { id: "evolucion", label: "📈 Evolución" }, { id: "cuadrante", label: "Cuadrante" }].map((t) => (
           <button key={t.id} onClick={() => setPhysTab(t.id)} style={{
             flex: 1, padding: "8px 0", borderRadius: 7, border: "none", fontSize: 12, fontWeight: 600,
             background: physTab === t.id ? COLORS.panel : "transparent",
@@ -42,7 +43,8 @@ function PhysicalTab({ teamWithPhotos, allPhysical, onTeamUpdate, playerProfiles
           }}>{t.label}</button>
         ))}
       </div>
-      {physTab === "datos" && <CoachPhysicalDataTab team={teamWithPhotos} onTeamUpdate={readOnly ? null : onTeamUpdate} playerProfiles={playerProfiles} selectedPlayer={selectedPlayer} onSelectPlayer={setSelectedPlayer} allPhysical={allPhysical} readOnly={readOnly} />}
+      {physTab === "datos" && <CoachPhysicalDataTab team={teamWithPhotos} onTeamUpdate={readOnly ? null : onTeamUpdate} playerProfiles={playerProfiles} selectedPlayer={selectedPlayer} onSelectPlayer={setSelectedPlayer} allPhysical={allPhysical} onDataSaved={onDataSaved} readOnly={readOnly} />}
+      {physTab === "evolucion" && <ProgressView team={teamWithPhotos} allPhysical={allPhysical} />}
       {physTab === "cuadrante" && <PhysicalQuadrantSection team={teamWithPhotos} physicalEntries={allPhysical} onTeamUpdate={readOnly ? null : onTeamUpdate} />}
     </div>
   );
@@ -70,6 +72,7 @@ export default function StaffTeamDashboard({ user, teamId, onBack, onLogout, rea
   const [checkinModal, setCheckinModal] = useState(null);
   const [squadDate, setSquadDate] = useState(null);
   const [tool, setTool] = useState(null); // "hiit" | "spaces" | "injury"
+  const [physicalPlayer, setPhysicalPlayer] = useState(null); // jugador abierto desde Plantilla
   const isNarrow = useMediaQuery("(max-width: 480px)");
   const isMid = useMediaQuery("(max-width: 768px)");
 
@@ -254,7 +257,7 @@ export default function StaffTeamDashboard({ user, teamId, onBack, onLogout, rea
       <div style={{ marginBottom: 20 }}>
         <div style={{ display: "flex", gap: 4, background: COLORS.panel, borderRadius: 12, padding: 4, overflowX: "scroll", scrollbarWidth: "none", WebkitOverflowScrolling: "touch", touchAction: "pan-x" }}>
           {mainTabs.map((t) => (
-            <button key={t.id} onClick={() => setTab(t.id)} style={{
+            <button key={t.id} onClick={() => { setPhysicalPlayer(null); setTab(t.id); }} style={{
               flex: "1 0 auto", padding: "8px 10px", borderRadius: 9, border: "none", fontSize: 11, fontWeight: 600,
               background: tab === t.id ? COLORS.panelRaised : "transparent",
               color: tab === t.id ? COLORS.text : COLORS.textDim, cursor: "pointer", whiteSpace: "nowrap",
@@ -440,7 +443,10 @@ export default function StaffTeamDashboard({ user, teamId, onBack, onLogout, rea
       })()}
 
       {tab === "plantilla" && (
-        <SquadTab team={team} teamId={teamId} players={enrichedRosterForTeam} onPlayersUpdate={refreshData} readOnly={readOnly} />
+        <SquadTab team={team} teamId={teamId} players={enrichedRosterForTeam} onPlayersUpdate={refreshData} readOnly={readOnly}
+          wellness={wellness} rpe={rpe} sessions={sessions} allPhysical={allPhysical} playerProfiles={playerProfiles}
+          onOpenStatus={(pl) => setSelectedPlayer(pl)}
+          onOpenPhysical={(pl) => { setPhysicalPlayer(pl); setTab("fisicos"); }} />
       )}
 
       {tab === "calendario" && (
@@ -468,7 +474,7 @@ export default function StaffTeamDashboard({ user, teamId, onBack, onLogout, rea
       )}
 
       {tab === "fisicos" && (
-        <PhysicalTab teamWithPhotos={teamWithPhotos} allPhysical={allPhysical} onTeamUpdate={handleTeamUpdate} playerProfiles={playerProfiles} readOnly={readOnly} />
+        <PhysicalTab teamWithPhotos={teamWithPhotos} allPhysical={allPhysical} onTeamUpdate={handleTeamUpdate} onDataSaved={refreshData} initialPlayer={physicalPlayer} playerProfiles={playerProfiles} readOnly={readOnly} />
       )}
 
       {tab === "ajustes" && (

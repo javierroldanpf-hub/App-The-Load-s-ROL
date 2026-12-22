@@ -27,7 +27,7 @@ function parseBlocks(description) {
   if (!description) return [];
   try {
     const p = JSON.parse(description);
-    if (p.blocks) return p.blocks.filter((b) => (b.name || b.content) && b.name !== ATHLETE_NOTE_NAME);
+    if (p.blocks) return [...p.blocks, ...(p.doble?.blocks || []).map((b) => ({ ...b, name: `2ª SESIÓN · ${b.name || ""}`, blockType: b.blockType || b.name }))].filter((b) => (b.name || b.content) && b.name !== ATHLETE_NOTE_NAME);
     if (p.g || p.c) return [p.g && { name: "Gimnasio", content: p.g }, p.c && { name: "Campo", content: p.c }].filter(Boolean);
   } catch {}
   return description ? [{ name: "", content: description }] : [];
@@ -455,7 +455,7 @@ function SessionContent({ team, session, date, coachName }) {
   let blocks = [];
   try {
     const p = JSON.parse(session.description || "{}");
-    if (p.blocks) blocks = p.blocks.filter((b) => (b.name || b.content) && b.name !== ATHLETE_NOTE_NAME);
+    if (p.blocks) blocks = [...p.blocks, ...(p.doble?.blocks || []).map((b) => ({ ...b, name: `2ª SESIÓN · ${b.name || ""}`, blockType: b.blockType || b.name }))].filter((b) => (b.name || b.content) && b.name !== ATHLETE_NOTE_NAME);
   } catch {}
   const athleteNote = parseAthleteNote(session.description);
   const int = INT[session.intensity] || INT.amarillo;

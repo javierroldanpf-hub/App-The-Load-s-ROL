@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import { COLORS, DEFAULT_POSITIONS, LATERALITY_OPTIONS } from "@/lib/constants";
 import { calculateAge, fmtDateLong, todayStr } from "@/lib/utils";
 import { getPlayerProfile, savePlayerProfile, loadPlayerWeightHistory, saveWeightEntry, loadPlayerPhysicalHistory, getLatestWeight, getTeam, saveTeam } from "@/lib/db";
+import { mergeLatest } from "@/lib/physical";
 import TopBar from "./TopBar";
 import Avatar from "./Avatar";
 import ImageUploadButton from "./ImageUploadButton";
@@ -48,7 +49,7 @@ function PlayerPhysicalData({ teamId, username }) {
 
   if (loading) return <div style={{ color: COLORS.text, fontSize: 14, textAlign: "center", padding: "2rem 0" }}>Cargando...</div>;
 
-  const latest = history[0] || null;
+  const latest = mergeLatest(history);
 
   if (!latest) {
     return (

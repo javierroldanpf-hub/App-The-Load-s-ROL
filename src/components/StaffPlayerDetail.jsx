@@ -4,7 +4,7 @@ import { COLORS, WELLNESS_FIELDS, INTENSITY_LEVELS } from "@/lib/constants";
 import {
   todayStr, fmtDateLong, fmtDateShort, calculateAge,
   weightedWellnessScore, weightedWellnessStatus, rpeStatus,
-  sessionLoad, acwr, acwrStatus, mondayOf, weekDates, weekNumberFrom, addDays, weekdayLabel, mean,
+  sessionLoad, acwr, acwrStatus, mondayOf, weekDates, weekNumberFrom, seasonStartFor, addDays, weekdayLabel, mean,
 } from "@/lib/utils";
 import { getPlayerProfile, loadPlayerWeightHistory, loadPlayerPhysicalHistory, getLatestWeight } from "@/lib/db";
 import TopBar from "./TopBar";
@@ -332,7 +332,7 @@ export default function StaffPlayerDetail({ player, wellness, rpe, sessions, tea
 
   /* 7-day charts */
   const days = weekDates(weekMonday);
-  const effectiveFirstMonday = team?.firstMonday || mondayOf(today);
+  const effectiveFirstMonday = seasonStartFor(team, weekMonday) || mondayOf(today);
   const weekNum = weekNumberFrom(effectiveFirstMonday, weekMonday);
 
   const wsByDate = useMemo(() => {
@@ -402,7 +402,7 @@ export default function StaffPlayerDetail({ player, wellness, rpe, sessions, tea
     let mon = mondayOf(today);
     for (let i = 0; i < 12; i++) {
       const wd = weekDates(mon);
-      const num = weekNumberFrom(effectiveFirstMonday, mon);
+      const num = weekNumberFrom(seasonStartFor(team, mon) || effectiveFirstMonday, mon);
       weeks.push({ mon, days: wd, num, label: `Semana ${num} · ${fmtDateShort(wd[0])} – ${fmtDateShort(wd[6])}` });
       mon = addDays(mon, -7);
     }

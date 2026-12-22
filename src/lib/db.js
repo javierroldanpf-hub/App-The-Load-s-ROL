@@ -5,6 +5,7 @@
  */
 import { createClient } from "./supabase";
 import { normUser, simpleHash, genTeamCode } from "./utils";
+import { BUILT_IN_KEYS } from "./physical";
 
 function getSupabase() {
   return createClient();
@@ -307,6 +308,17 @@ export async function markWellnessCommentRead(entry) {
   if (error) throw error;
 }
 
+// Comentarios de wellness/RPE sin leer (solo cuenta, no descarga filas)
+export async function countUnreadMessages(teamId) {
+  try {
+    const sb = getSupabase();
+    const count = (table) => sb.from(table).select("team_id", { count: "exact", head: true })
+      .eq("team_id", teamId).not("comment_read", "is", true).not("comment", "is", null).neq("comment", "");
+    const [w, r] = await Promise.all([count("wellness"), count("rpe_entries")]);
+    return (w.count || 0) + (r.count || 0);
+  } catch { return 0; }
+}
+
 // ─── RPE ─────────────────────────────────────────────────────────────────────
 
 export async function saveRpe(entry) {
@@ -512,9 +524,8 @@ export async function loadTeamSessions(teamId) {
 
 // ─── PHYSICAL ENTRIES ────────────────────────────────────────────────────────
 
-export async function savePhysicalEntry(entry) {
-  const sb = getSupabase();
-  const record = {
+function physicalToDb(entry) {
+  return {
     team_id: entry.teamId,
     username: entry.username,
     date: entry.date,
@@ -541,10 +552,54 @@ export async function savePhysicalEntry(entry) {
     custom_gps_values: entry.customGpsValues || null,
     ts: entry.ts || Date.now(),
   };
+}
+
+export async function savePhysicalEntry(entry) {
+  const sb = getSupabase();
   const { error } = await sb
     .from("physical_entries")
-    .upsert(record, { onConflict: "team_id,username,date" });
+    .upsert(physicalToDb(entry), { onConflict: "team_id,username,date" });
   if (error) throw error;
+}
+
+/**
+ * Guarda resultados de varios jugadores (test en grupo o Excel).
+ * Se mezclan con lo que ya hubiera ese día: solo se cambian las métricas recibidas.
+ * rows: [{ username, date, values: { claveMetrica: número } }]
+ */
+export async function savePhysicalValues(teamId, rows, gpsKeys = []) {
+  if (!rows.length) return 0;
+  const sb = getSupabase();
+  const usernames = [...new Set(rows.map((r) => r.username))];
+  const dates = rows.map((r) => r.date).sort();
+  const existing = {};
+  // Si la lectura falla se aborta: guardar a ciegas borraría datos anteriores.
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from("physical_entries").select("*")
+      .eq("team_id", teamId).in("username", usernames)
+      .gte("date", dates[0]).lte("date", dates[dates.length - 1])
+      .order("username").order("date").range(from, from + 999);
+    if (error) throw error;
+    data.forEach((r) => { existing[`${r.username}|${r.date}`] = dbPhysicalToApp(r); });
+    if (data.length < 1000) break;
+  }
+  const merged = {};
+  for (const { username, date, values } of rows) {
+    const id = `${username}|${date}`;
+    const entry = merged[id] || { ...(existing[id] || {}), teamId, username, date, ts: Date.now() };
+    entry.customTestValues = { ...(entry.customTestValues || {}) };
+    entry.customGpsValues = { ...(entry.customGpsValues || {}) };
+    for (const [key, value] of Object.entries(values)) {
+      if (gpsKeys.includes(key)) entry.customGpsValues[key] = value;
+      else if (BUILT_IN_KEYS.includes(key)) entry[key] = ["accelerations", "decelerations", "sprints"].includes(key) ? Math.round(value) : value;
+      else entry.customTestValues[key] = value;
+    }
+    merged[id] = entry;
+  }
+  const records = Object.values(merged).map(physicalToDb);
+  const { error } = await sb.from("physical_entries").upsert(records, { onConflict: "team_id,username,date" });
+  if (error) throw error;
+  return records.length;
 }
 
 export async function loadPlayerPhysicalHistory(teamId, username) {
@@ -812,6 +867,7 @@ function dbTeamToApp(r) {
     allowViewerSeeMessages: raw?.allowViewerSeeMessages || false,
     viewerPermissions: raw?.viewerPermissions || {},
     playerCycles: raw?.playerCycles || {},
+    seasons: raw?.seasons || [],
     crestUrl: r.crest_url || null,
   };
 }
@@ -853,6 +909,7 @@ function appTeamToDb(team) {
       allowViewerSeeMessages: team.allowViewerSeeMessages || false,
       viewerPermissions: team.viewerPermissions || {},
       playerCycles: team.playerCycles || {},
+      seasons: team.seasons || [],
     },
     crest_url: team.crestUrl || null,
   };

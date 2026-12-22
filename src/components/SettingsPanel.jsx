@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { COLORS } from "@/lib/constants";
 import { saveTeam, saveTeamRosterDirect, getTeamsByCoach, transferPlayerData, deletePlayerData, updateRpeDurationForMatch, getCoachNotifSettings, saveCoachNotifSettings, deleteTeam, expelPlayer, setPlayerTeam, getUser, saveUser, getTeamViewers } from "@/lib/db";
-import { simpleHash } from "@/lib/utils";
+import { simpleHash, mondayOf, seasonName } from "@/lib/utils";
 import { SPORTS, SPORT_EMOJIS as SPORT_ICONS } from "@/lib/pitchPositions";
 import Avatar from "./Avatar";
 
@@ -727,6 +727,7 @@ export default function SettingsPanel({ team, teamWithPhotos, onTeamUpdate, sess
       {/* ── SEMANA 1 DE TEMPORADA ── */}
       <Accordion title="Semana 1 de temporada">
         <SeasonStartSection team={team} save={save} />
+        <ExtraSeasonsSection team={team} save={save} />
       </Accordion>
 
       {/* ── PDF SETTINGS ── */}
@@ -926,6 +927,56 @@ function SeasonStartSection({ team, save }) {
       >
         {saved ? "✓ Guardado" : saving ? "Guardando..." : "Guardar Semana 1"}
       </button>
+    </div>
+  );
+}
+
+/* ── Temporadas siguientes ───────────────────────────────────────────── */
+function ExtraSeasonsSection({ team, save }) {
+  const seasons = [...(team.seasons || [])].sort((a, b) => a.firstMonday.localeCompare(b.firstMonday));
+  const [adding, setAdding] = useState(false);
+  const [date, setDate] = useState("");
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const inputStyle = { width: "100%", padding: "10px 12px", borderRadius: 10, background: "#1c2128", border: `1px solid ${COLORS.line}`, color: COLORS.text, fontSize: 14, outline: "none", boxSizing: "border-box" };
+  const monday = date ? mondayOf(date) : "";
+  const last = [team.firstMonday, ...seasons.map((s) => s.firstMonday)].filter(Boolean).sort().pop();
+  const valid = monday && (!last || monday > last);
+
+  if (!team.firstMonday) return null;
+
+  const add = async () => {
+    if (!valid) return;
+    setSaving(true);
+    try {
+      await save({ seasons: [...seasons, { firstMonday: monday, name: name.trim() || seasonName(monday) }] });
+      setAdding(false); setDate(""); setName("");
+    } finally { setSaving(false); }
+  };
+
+  return (
+    <div style={{ marginTop: 16, paddingTop: 14, borderTop: `1px solid ${COLORS.line}` }}>
+      <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.text, marginBottom: 8 }}>Temporadas</div>
+      {[{ firstMonday: team.firstMonday, name: seasonName(team.firstMonday), base: true }, ...seasons].map((s) => (
+        <div key={s.firstMonday + (s.base ? "-base" : "")} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, background: COLORS.panelRaised, border: `1px solid ${COLORS.line}`, borderRadius: 10, padding: "8px 12px", marginBottom: 6, fontSize: 12, color: COLORS.text }}>
+          <span><strong>Temporada {s.name}</strong> · Semana 1: {s.firstMonday.split("-").reverse().join("/")}</span>
+          {!s.base && <button onClick={() => window.confirm(`¿Quitar la temporada ${s.name}? Solo cambia la numeración de semanas.`) && save({ seasons: seasons.filter((x) => x.firstMonday !== s.firstMonday) })} title="Quitar temporada" aria-label="Quitar temporada" style={{ background: "none", border: "none", color: COLORS.coral, cursor: "pointer", fontSize: 14 }}>✕</button>}
+        </div>
+      ))}
+      {!adding ? (
+        <button onClick={() => setAdding(true)} style={{ width: "100%", padding: "9px 0", borderRadius: 10, border: `1px dashed ${COLORS.lime}`, background: "transparent", color: COLORS.lime, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>➕ Nueva temporada</button>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ fontSize: 11, color: COLORS.text }}>Un día de la semana 1 de la nueva temporada</div>
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={inputStyle} />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder={monday ? `Nombre (${seasonName(monday)})` : "Nombre (ej. 27/28)"} style={inputStyle} />
+          {monday && !valid && <div style={{ fontSize: 11, color: COLORS.coral }}>Tiene que ser posterior a la última temporada.</div>}
+          <div style={{ display: "flex", gap: 8 }}>
+            <button onClick={() => setAdding(false)} style={{ flex: 1, padding: "9px 0", borderRadius: 10, border: `1px solid ${COLORS.line}`, background: "transparent", color: COLORS.text, fontWeight: 600, cursor: "pointer" }}>Cancelar</button>
+            <button onClick={add} disabled={!valid || saving} style={{ flex: 1, padding: "9px 0", borderRadius: 10, border: "none", background: valid ? COLORS.lime : COLORS.panelRaised, color: valid ? "#14171c" : COLORS.text, fontWeight: 700, cursor: valid ? "pointer" : "default" }}>💾 Guardar</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { COLORS, INTENSITY_LEVELS, SESSION_TYPES, GROUP_SESSION_TYPES, MATCH_DEFAULT_DURATION, WEEKDAY_LABELS } from "@/lib/constants";
 import DockPanel from "./DockPanel";
-import { todayStr, mondayOf, addDays, fmtDateLong, fmtDateShort, weekdayLabel, weekDates, weekNumberFrom, firstOfMonth, addMonths, monthLabel, monthGridDates } from "@/lib/utils";
+import { todayStr, mondayOf, addDays, fmtDateLong, fmtDateShort, weekdayLabel, weekDates, weekNumberFrom, firstOfMonth, addMonths, monthLabel, monthGridDates, seasonStartFor, getDoble } from "@/lib/utils";
 import { getSession, saveSession, deleteSession, deleteGroupSessionResponses, ensureFirstMonday, updateRpeDurationForSession, updateRpeSessionTypeForSession, getTeamsByCoach, loadTeamSessions, saveTeam, syncExercisesToBattery } from "@/lib/db";
 import { getCycleWeek, CYCLE_WEEKS, LOAD_COLORS, getPlayerCycle, isCycleRelaxin, setPlayerCycle } from "@/lib/cycle";
 import ImageUploadButton from "./ImageUploadButton";
@@ -53,7 +53,7 @@ function getBlockType(b) {
 const CB_BLOCK = "clipboard_block";
 const CB_TASK  = "clipboard_task";
 const CB_EXER  = "clipboard_exercise";
-const cbSave = (key, val) => { try { localStorage.setItem(key, JSON.stringify(val)); } catch {} };
+const cbSave = (key, val) => { try { localStorage.setItem(key, JSON.stringify(val)); window.dispatchEvent(new Event("cb-change")); } catch {} };
 const cbLoad = (key) => { try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch { return null; } };
 const freshId = () => ({ id: Date.now() + Math.floor(Math.random() * 1000) });
 
@@ -62,12 +62,20 @@ function SessionBlocksEditor({ blocks, setBlocks, inputStyle, isEquipo, coachUse
   const [cbTask,  setCbTask]  = useState(() => cbLoad(CB_TASK));
   const [cbExer,  setCbExer]  = useState(() => cbLoad(CB_EXER));
   const [batteryBlock, setBatteryBlock] = useState(null); // block index where picker is open
+  const [copiedId, setCopiedId] = useState(null);
+
+  // Lo copiado en un editor (grupo, doble, individual) se puede pegar en los demás
+  useEffect(() => {
+    const sync = () => { setCbBlock(cbLoad(CB_BLOCK)); setCbTask(cbLoad(CB_TASK)); setCbExer(cbLoad(CB_EXER)); };
+    window.addEventListener("cb-change", sync);
+    return () => window.removeEventListener("cb-change", sync);
+  }, []);
 
   const copyBlock = (b) => { const c = { ...b, tasks: (b.tasks||[]).map(t=>({...t,...freshId()})), exercises: (b.exercises||[]).map(e=>({...e,...freshId()})) }; cbSave(CB_BLOCK, c); setCbBlock(c); };
   const pasteBlock = () => { const c = cbLoad(CB_BLOCK); if (c) setBlocks((prev) => [...prev, { ...c, ...freshId() }]); };
   const copyTask = (t) => { cbSave(CB_TASK, t); setCbTask({...t}); };
   const pasteTask = (bi) => { const c = cbLoad(CB_TASK); if (c) setBlocks((prev) => prev.map((b, idx) => idx === bi ? { ...b, tasks: [...(b.tasks||[]), {...c,...freshId()}] } : b)); };
-  const copyExer = (e) => { cbSave(CB_EXER, e); setCbExer({...e}); };
+  const copyExer = (e) => { cbSave(CB_EXER, e); setCbExer({...e}); setCopiedId(e.id); setTimeout(() => setCopiedId(null), 1500); };
   const pasteExer = (bi) => { const c = cbLoad(CB_EXER); if (c) setBlocks((prev) => prev.map((b, idx) => idx === bi ? { ...b, exercises: [...(b.exercises||[]), {...c,...freshId()}] } : b)); };
 
   const addBlock = () => setBlocks((prev) => [...prev, { name: "CAMPO", blockType: "CAMPO", duration: "", content: "", tasks: [] }]);
@@ -193,7 +201,7 @@ function SessionBlocksEditor({ blocks, setBlocks, inputStyle, isEquipo, coachUse
                           <input value={ex.name} onChange={(e) => updateExercise(i, ei, "name", e.target.value)} placeholder="Nombre del ejercicio..." style={{ ...inputStyle, flex: 1, padding: "5px 8px", fontSize: 12 }} />
                           <button onClick={() => moveExercise(i, ei, -1)} disabled={ei === 0} style={{ background: "transparent", border: `1px solid ${COLORS.line}`, color: COLORS.text, borderRadius: 6, padding: "4px 6px", cursor: ei === 0 ? "default" : "pointer", fontSize: 11, flexShrink: 0, opacity: ei === 0 ? 0.3 : 1 }}>↑</button>
                           <button onClick={() => moveExercise(i, ei, 1)} disabled={ei === (b.exercises || []).length - 1} style={{ background: "transparent", border: `1px solid ${COLORS.line}`, color: COLORS.text, borderRadius: 6, padding: "4px 6px", cursor: ei === (b.exercises || []).length - 1 ? "default" : "pointer", fontSize: 11, flexShrink: 0, opacity: ei === (b.exercises || []).length - 1 ? 0.3 : 1 }}>↓</button>
-                          <button onClick={() => copyExer(ex)} title="Copiar ejercicio" style={{ background: "transparent", border: `1px solid ${COLORS.line}`, color: COLORS.text, borderRadius: 6, padding: "4px 6px", cursor: "pointer", fontSize: 11, flexShrink: 0 }}>📋</button>
+                          <button onClick={() => copyExer(ex)} title="Copiar ejercicio" aria-label="Copiar ejercicio" style={{ background: "transparent", border: `1px solid ${copiedId === ex.id ? COLORS.lime : "#a78bfa"}`, color: copiedId === ex.id ? COLORS.lime : "#a78bfa", borderRadius: 6, padding: "4px 7px", cursor: "pointer", fontSize: 11, fontWeight: 600, flexShrink: 0, whiteSpace: "nowrap" }}>{copiedId === ex.id ? "✓" : "⧉"}<span className="tb-label"> {copiedId === ex.id ? "Copiado" : "Copiar"}</span></button>
                           <button onClick={() => removeExercise(i, ei)} style={{ background: "transparent", border: `1px solid ${COLORS.coral}`, color: COLORS.coral, borderRadius: 6, padding: "4px 7px", cursor: "pointer", fontSize: 11, flexShrink: 0 }}>✕</button>
                         </div>
                         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 6, marginBottom: 6 }}>
@@ -215,7 +223,7 @@ function SessionBlocksEditor({ blocks, setBlocks, inputStyle, isEquipo, coachUse
                   {coachUsername && (
                     <button onClick={() => setBatteryBlock(batteryBlock === i ? null : i)} style={{ padding: "7px 12px", borderRadius: 8, border: `1px solid #a78bfa`, background: batteryBlock === i ? "#1e1535" : "transparent", color: "#a78bfa", fontWeight: 600, fontSize: 12, cursor: "pointer", flexShrink: 0 }}>🔍 Batería</button>
                   )}
-                  {cbExer && <button onClick={() => pasteExer(i)} title="Pegar ejercicio copiado" style={{ padding: "7px 12px", borderRadius: 8, border: `1px solid #a78bfa`, background: "#1e1535", color: "#a78bfa", fontWeight: 600, fontSize: 12, cursor: "pointer", flexShrink: 0 }}>📋 Pegar</button>}
+                  <button onClick={() => pasteExer(i)} disabled={!cbExer} title={cbExer ? `Pegar: ${cbExer.name || "ejercicio"}` : "Copia antes un ejercicio"} aria-label="Pegar ejercicio" style={{ padding: "7px 12px", borderRadius: 8, border: `1px solid #a78bfa`, background: cbExer ? "#1e1535" : "transparent", color: "#a78bfa", fontWeight: 600, fontSize: 12, cursor: cbExer ? "pointer" : "default", opacity: cbExer ? 1 : 0.45, flexShrink: 0 }}>📋<span className="tb-label"> Pegar ejercicio</span></button>
                 </div>
                 {batteryBlock === i && coachUsername && (
                   <div style={{ marginTop: 10, background: "#1a1a2e", border: "1px solid #a78bfa44", borderRadius: 10, padding: 12, maxHeight: 420, overflowY: "auto" }}>
@@ -452,12 +460,13 @@ function SessionEditorModal({ date, existing, onClose, onSaveGroup, onSaveInd, o
   // ── Grupo ──
   const [sessionType, setSessionType] = useState(existing?.sessionType || availableTypes[0].id);
   const [intensity, setIntensity] = useState(existing ? existing.intensity : "amarillo");
-  const [duration, setDuration] = useState(existing ? String(existing.duration) : "90");
+  // La columna "duration" guarda el total del día; aquí se edita cada sesión por separado
+  const [duration, setDuration] = useState(existing ? String(Math.max(0, (existing.duration || 0) - (getDoble(existing.description)?.duration || 0))) : "90");
   const parseDesc = (raw) => {
     try {
       const p = JSON.parse(raw || "{}");
-      if (p.blocks) return { blocks: p.blocks, rivalText: "", rivalPhoto: "", scoreHome: "", scoreAway: "", resultText: "" };
-      if (p.rivalText !== undefined) return { blocks: [], rivalText: p.rivalText || "", rivalPhoto: p.rivalPhoto || "", scoreHome: p.scoreHome ?? "", scoreAway: p.scoreAway ?? "", resultText: p.resultText || "" };
+      if (p.blocks) return { blocks: p.blocks, doble: p.doble, rivalText: "", rivalPhoto: "", scoreHome: "", scoreAway: "", resultText: "" };
+      if (p.rivalText !== undefined) return { blocks: [], doble: p.doble, rivalText: p.rivalText || "", rivalPhoto: p.rivalPhoto || "", scoreHome: p.scoreHome ?? "", scoreAway: p.scoreAway ?? "", resultText: p.resultText || "" };
       if (p.g !== undefined || p.c !== undefined) return { blocks: [{ name: "Gimnasio", duration: "", content: p.g || "" }, { name: "Campo", duration: "", content: p.c || "" }].filter(b => b.content), rivalText: "", rivalPhoto: "", scoreHome: "", scoreAway: "", resultText: "" };
       return { blocks: [], rivalText: "", rivalPhoto: "", scoreHome: "", scoreAway: "", resultText: "" };
     } catch { return { blocks: [], rivalText: raw || "", rivalPhoto: "", scoreHome: "", scoreAway: "", resultText: "" }; }
@@ -492,6 +501,11 @@ function SessionEditorModal({ date, existing, onClose, onSaveGroup, onSaveInd, o
   }));
   const updateIndBlocks = (i, newBlocks) => setIndSessions((prev) => prev.map((s, idx) => idx === i ? { ...s, blocks: newBlocks } : s));
 
+  // ── Doble sesión ──
+  const [hasDoble, setHasDoble] = useState(!!parsed.doble);
+  const [doble, setDoble] = useState(() => ({ intensity: parsed.doble?.intensity || "amarillo", duration: String(parsed.doble?.duration ?? "60"), blocks: parsed.doble?.blocks || [] }));
+  const updateDoble = (field, val) => setDoble((d) => ({ ...d, [field]: val }));
+
   // ── Microciclos ──
   const dayOffset = Math.round((new Date(date + "T00:00:00") - new Date(mondayOf(date) + "T00:00:00")) / 86400000);
   const currentMeso = mesocycles.find((m) => date >= m.startDate && date <= m.endDate);
@@ -519,13 +533,14 @@ function SessionEditorModal({ date, existing, onClose, onSaveGroup, onSaveInd, o
     setSaving(true);
     try {
       const allBlocks = existingAthleteNote ? [...blocks, existingAthleteNote] : blocks;
+      const second = hasDoble && !isRest ? { intensity: doble.intensity, duration: parseInt(doble.duration) || 0, blocks: doble.blocks } : undefined;
       const finalDesc = isMatch
-        ? JSON.stringify({ rivalText: description, rivalPhoto, scoreHome: scoreHome !== "" ? scoreHome : undefined, scoreAway: scoreAway !== "" ? scoreAway : undefined, resultText: resultText || undefined })
-        : JSON.stringify({ blocks: allBlocks });
-      await onSaveGroup({ sessionType, intensity, duration: parseInt(duration) || 0, description: finalDesc, isRest, isMatch, allowPlayerNote }, extraDates);
+        ? JSON.stringify({ rivalText: description, rivalPhoto, scoreHome: scoreHome !== "" ? scoreHome : undefined, scoreAway: scoreAway !== "" ? scoreAway : undefined, resultText: resultText || undefined, doble: second })
+        : JSON.stringify({ blocks: allBlocks, doble: second });
+      await onSaveGroup({ sessionType, intensity, duration: (parseInt(duration) || 0) + (second?.duration || 0), description: finalDesc, isRest, isMatch, allowPlayerNote }, extraDates);
       // Auto-sync exercises to global battery
       if (coachUsername && !isMatch) {
-        const allEx = allBlocks.flatMap((b) => (b.exercises || []).map((e) => ({ ...e, blockType: b.blockType || b.name || "OTRO" })));
+        const allEx = [...allBlocks, ...(second?.blocks || [])].flatMap((b) => (b.exercises || []).map((e) => ({ ...e, blockType: b.blockType || b.name || "OTRO" })));
         syncExercisesToBattery(coachUsername, allEx).catch(() => {});
       }
     } finally { setSaving(false); }
@@ -558,17 +573,17 @@ function SessionEditorModal({ date, existing, onClose, onSaveGroup, onSaveInd, o
             const dn = displayNames[u];
             return { username: u, displayName: prof?.displayName || dn?.displayName || u, photoUrl: prof?.photoUrl || dn?.photoUrl || null };
           });
-          return <SessionTvModal teamId={teamId} teamName={teamName} date={date} sessionType={sessionType} blocks={blocks} roster={enrichedRoster} onClose={() => setTvOpen(false)} />;
+          return <SessionTvModal teamId={teamId} teamName={teamName} date={date} sessionType={sessionType} blocks={hasDoble ? [...blocks, ...doble.blocks] : blocks} roster={enrichedRoster} onClose={() => setTvOpen(false)} />;
         })()}
 
         {/* Pestañas */}
         <div style={{ display: "flex", gap: 4, marginBottom: 18, background: COLORS.panelRaised, borderRadius: 10, padding: 4 }}>
-          {["grupo", "individual"].map((t) => (
+          {["grupo", "doble", "individual"].map((t) => (
             <button key={t} onClick={() => setEditorTab(t)} style={{
               flex: 1, padding: "7px 0", borderRadius: 7, border: "none", fontSize: 12, fontWeight: 600, cursor: "pointer",
               background: editorTab === t ? COLORS.panel : "transparent",
               color: editorTab === t ? COLORS.text : COLORS.textDim,
-            }}>{t === "grupo" ? "Sesión de grupo" : isIndividualAthlete ? "Sesión Extra" : "Sesión individual"}</button>
+            }}>{t === "grupo" ? "Sesión de grupo" : t === "doble" ? `Doble sesión${hasDoble ? " ●" : ""}` : isIndividualAthlete ? "Sesión Extra" : "Sesión individual"}</button>
           ))}
         </div>
 
@@ -707,6 +722,43 @@ function SessionEditorModal({ date, existing, onClose, onSaveGroup, onSaveInd, o
             </div>
             </>
           </>
+        )}
+
+        {editorTab === "doble" && (
+          <div>
+            {isRest ? (
+              <div style={{ fontSize: 13, color: COLORS.text, marginBottom: 14 }}>El día está marcado como descanso. Quita el descanso en “Sesión de grupo” para añadir una segunda sesión.</div>
+            ) : !hasDoble ? (
+              <button onClick={() => setHasDoble(true)} style={{ width: "100%", padding: "12px 0", borderRadius: 10, border: `1px dashed ${COLORS.lime}`, background: "transparent", color: COLORS.lime, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>➕ Añadir segunda sesión del día</button>
+            ) : (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: COLORS.lime }}>2ª sesión del día</div>
+                  <button onClick={() => setHasDoble(false)} style={{ background: "transparent", border: `1px solid ${COLORS.coral}`, color: COLORS.coral, borderRadius: 8, padding: "4px 10px", cursor: "pointer", fontSize: 11 }}>✕ Quitar</button>
+                </div>
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ fontSize: 12, color: COLORS.text, marginBottom: 6 }}>Intensidad</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 4 }}>
+                    {Object.entries(INTENSITY_LEVELS).filter(([key]) => key !== "descanso").map(([key, val]) => (
+                      <button key={key} onClick={() => updateDoble("intensity", key)} style={{ padding: "6px 2px", borderRadius: 6, border: `1px solid ${doble.intensity === key ? val.color : COLORS.line}`, background: doble.intensity === key ? val.dark : "transparent", color: doble.intensity === key ? val.color : COLORS.text, fontSize: 10, fontWeight: 600, cursor: "pointer" }}>{val.label}</button>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ marginBottom: 14 }}>
+                  <div style={{ fontSize: 12, color: COLORS.text, marginBottom: 6 }}>Duración de la 2ª sesión (m)</div>
+                  <input type="number" inputMode="numeric" value={doble.duration} onChange={(e) => updateDoble("duration", e.target.value)} style={inputStyle} />
+                  <div style={{ fontSize: 11, color: COLORS.text, marginTop: 6 }}>Total del día para la carga (RPE × minutos): {(parseInt(duration) || 0) + (parseInt(doble.duration) || 0)} min</div>
+                </div>
+                <SessionBlocksEditor blocks={doble.blocks} setBlocks={(nb) => setDoble((d) => ({ ...d, blocks: typeof nb === "function" ? nb(d.blocks) : nb }))} inputStyle={{ ...inputStyle, fontSize: 13, padding: "8px 10px" }} isEquipo={isEquipo} coachUsername={coachUsername} />
+              </>
+            )}
+            <div style={{ display: "flex", gap: 8, marginTop: 18 }}>
+              <button onClick={onClose} style={{ flex: 1, padding: "12px 0", borderRadius: 12, border: `1px solid ${COLORS.line}`, background: "transparent", color: COLORS.text, fontWeight: 600, fontSize: 14, cursor: "pointer" }}>Cancelar</button>
+              <button onClick={handleSaveGroup} disabled={saving} style={{ flex: 1, padding: "12px 0", borderRadius: 12, border: "none", background: COLORS.lime, color: "#14171c", fontWeight: 700, fontSize: 15, cursor: saving ? "default" : "pointer", opacity: saving ? 0.6 : 1 }}>
+                {saving ? "Guardando..." : "Guardar"}
+              </button>
+            </div>
+          </div>
         )}
 
         {editorTab === "individual" && (
@@ -974,7 +1026,7 @@ export default function CoachCalendarEditor({ team, sessions, onSessionsChange, 
 
   const days = weekDates(weekMonday);
   // Si firstMonday no está en BD todavía, usamos la semana actual como ancla local
-  const effectiveFirstMonday = team?.firstMonday || mondayOf(todayStr());
+  const effectiveFirstMonday = seasonStartFor(team, weekMonday) || mondayOf(todayStr());
   const weekNum = weekNumberFrom(effectiveFirstMonday, weekMonday);
   const today = todayStr();
   const monthCells = useMemo(() => monthGridDates(monthAnchor), [monthAnchor]);
@@ -1149,6 +1201,9 @@ export default function CoachCalendarEditor({ team, sessions, onSessionsChange, 
           </div>
             );
           })()}
+          {getDoble(session.description) && (
+            <div title="Doble sesión" style={{ fontSize: 9, fontWeight: 700, color: COLORS.text, textAlign: "center", background: COLORS.panelRaised, border: `1px solid ${INTENSITY_LEVELS[getDoble(session.description).intensity]?.color || COLORS.line}`, borderRadius: 6, padding: "2px 3px" }}>×2</div>
+          )}
           {!session.sessionType && !session.isRest && !readOnly && (
             <div onClick={() => openEditor(date, "grupo")} style={{ display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 7, border: `1px dashed ${COLORS.line}`, height: 28, cursor: "pointer" }}>
               <span style={{ fontSize: 14, color: COLORS.text }}>+</span>
@@ -1501,6 +1556,9 @@ export default function CoachCalendarEditor({ team, sessions, onSessionsChange, 
                     </div>
                   ) : (
                     <div style={{ fontSize: 9, color: COLORS.text, padding: "8px 0" }}>—</div>
+                  )}
+                  {getDoble(session?.description) && (
+                    <div title="Doble sesión" style={{ fontSize: 9, fontWeight: 700, color: COLORS.text, textAlign: "center", width: "100%", background: COLORS.panelRaised, border: `1px solid ${INTENSITY_LEVELS[getDoble(session.description).intensity]?.color || COLORS.line}`, borderRadius: 6, padding: "2px 3px" }}>×2</div>
                   )}
                   {indSessions.map((s, i) => (
                     <div key={i} onClick={() => openEditor(date, "individual")} style={{ borderRadius: 6, padding: "4px 3px", textAlign: "center", width: "100%", background: COLORS.panelRaised, border: `1px solid ${COLORS.blue}`, cursor: "pointer" }}>

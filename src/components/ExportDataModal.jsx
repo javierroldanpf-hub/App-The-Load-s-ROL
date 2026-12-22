@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { COLORS, WELLNESS_FIELDS, INTENSITY_LEVELS } from "@/lib/constants";
-import { weightedWellnessScore, weekNumberFrom, mondayOf } from "@/lib/utils";
+import { weightedWellnessScore, weekNumberFrom, seasonStartFor, mondayOf } from "@/lib/utils";
 import { loadMesocycles } from "@/lib/db";
 import * as XLSX from "xlsx";
 
@@ -52,7 +52,7 @@ function buildRows(roster, wellness, rpe, sessions, mesocycles, team, fromDate, 
       if (!w && !r) return;
 
       const session = sessionByDate[date];
-      const weekNum = weekNumberFrom(team.firstMonday, mondayOf(date));
+      const weekNum = weekNumberFrom(seasonStartFor(team, mondayOf(date)), mondayOf(date));
       const { name: mesoName, week: mesoWeek } = getMesocycleInfo(date, mesocycles);
       const intensityLabel = session?.intensity ? (INTENSITY_LEVELS[session.intensity]?.label || session.intensity) : "";
       const sRpe = r?.rpe != null && r?.duration != null ? r.rpe * r.duration : null;

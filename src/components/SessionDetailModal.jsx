@@ -1,9 +1,10 @@
 "use client";
-import { useState } from "react";
+import { useState, Fragment } from "react";
 import { COLORS, INTENSITY_LEVELS } from "@/lib/constants";
-import { weekdayLabel, fmtDateLong, primaryBtn } from "@/lib/utils";
+import { weekdayLabel, fmtDateLong, getDoble } from "@/lib/utils";
 import { saveSession } from "@/lib/db";
 import StatusPill from "./StatusPill";
+import SessionTvModal from "./SessionTvModal";
 
 const ATHLETE_NOTE_BLOCK_NAME = "Nota del atleta";
 
@@ -37,7 +38,7 @@ function getBlocks(description) {
   return [];
 }
 
-export default function SessionDetailModal({ date, session, onClose, onEdit, user, refreshData, isEquipo = false, embedded = false }) {
+export default function SessionDetailModal({ date, session, onClose, onEdit, user, refreshData, isEquipo = false, embedded = false, tv = null }) {
   const intensity = session.isRest ? INTENSITY_LEVELS["descanso"] : (INTENSITY_LEVELS[session.intensity] || INTENSITY_LEVELS["amarillo"]);
 
   const existingBlocks = getBlocks(session.description);
@@ -49,6 +50,9 @@ export default function SessionDetailModal({ date, session, onClose, onEdit, use
   const indSessions = (session.individualSessions || []).filter((s) => s.title);
   const [indView, setIndView] = useState("single"); // "single" | "grid"
   const [indIdx, setIndIdx] = useState(0);
+  const [tvOpen, setTvOpen] = useState(false);
+  const doble = getDoble(session.description);
+  const tvBlocks = [...existingBlocks, ...(doble?.blocks || [])].filter((b) => b.name !== ATHLETE_NOTE_BLOCK_NAME);
 
   const handleSaveNote = async () => {
     setSavingNote(true);
@@ -57,7 +61,9 @@ export default function SessionDetailModal({ date, session, onClose, onEdit, use
       const newBlocks = note.trim()
         ? [...otherBlocks, { name: ATHLETE_NOTE_BLOCK_NAME, duration: "", content: note.trim() }]
         : otherBlocks;
-      const newDescription = JSON.stringify({ blocks: newBlocks });
+      let previous = {};
+      try { previous = JSON.parse(session.description || "{}"); } catch {}
+      const newDescription = JSON.stringify({ ...previous, blocks: newBlocks });
       await saveSession({ ...session, description: newDescription });
       if (refreshData) await refreshData();
       setNoteSaved(true);
@@ -66,17 +72,17 @@ export default function SessionDetailModal({ date, session, onClose, onEdit, use
     finally { setSavingNote(false); }
   };
 
-  const renderContent = () => {
-    if (!session.description) return null;
+  const renderContent = (description = session.description) => {
+    if (!description) return null;
     let parsed = null;
-    try { parsed = JSON.parse(session.description); } catch {}
+    try { parsed = JSON.parse(description); } catch {}
 
     // Partido / competición: texto plano (legacy) o JSON con rivalText/rivalPhoto
     if (!parsed || typeof parsed !== "object") {
       return (
         <div style={{ background: COLORS.panelRaised, borderRadius: 10, padding: "12px 14px", fontSize: 13, color: COLORS.text, marginBottom: 18 }}>
           <div style={{ fontSize: 11, color: COLORS.text, fontWeight: 600, marginBottom: 4 }}>Rival</div>
-          <div>{session.description}</div>
+          <div>{description}</div>
         </div>
       );
     }
@@ -117,7 +123,7 @@ export default function SessionDetailModal({ date, session, onClose, onEdit, use
                     </thead>
                     <tbody>
                       {b.exercises.map((ex, ei) => (
-                        <>
+                        <Fragment key={ex.id || ei}>
                           <tr key={ex.id || ei} style={{ borderBottom: `1px solid ${COLORS.line}` }}>
                             <td style={{ padding: "4px 7px", color: "#a78bfa", fontWeight: 700 }}>E{ei + 1}</td>
                             <td style={{ padding: "4px 7px" }}>
@@ -139,7 +145,7 @@ export default function SessionDetailModal({ date, session, onClose, onEdit, use
                               </td>
                             </tr>
                           )}
-                        </>
+                        </Fragment>
                       ))}
                     </tbody>
                   </table>
@@ -157,7 +163,7 @@ export default function SessionDetailModal({ date, session, onClose, onEdit, use
                     </thead>
                     <tbody>
                       {b.tasks.map((t, ti) => (
-                        <>
+                        <Fragment key={t.id || ti}>
                           <tr key={t.id || ti} style={{ borderBottom: `1px solid ${COLORS.line}` }}>
                             <td style={{ padding: "4px 7px", color: COLORS.lime, fontWeight: 700 }}>T{ti + 1}</td>
                             <td style={{ padding: "4px 7px", color: COLORS.text }}>{t.name}</td>
@@ -173,7 +179,7 @@ export default function SessionDetailModal({ date, session, onClose, onEdit, use
                               </td>
                             </tr>
                           )}
-                        </>
+                        </Fragment>
                       ))}
                     </tbody>
                   </table>
@@ -235,7 +241,23 @@ export default function SessionDetailModal({ date, session, onClose, onEdit, use
         {!session.isRest && session.duration > 0 && (
           <div style={{ fontSize: 13, color: COLORS.text, marginBottom: 14 }}>Duración total: <strong style={{ color: COLORS.text }}>{session.duration} min</strong></div>
         )}
+        {tv && tvBlocks.length > 0 && (
+          <button onClick={() => setTvOpen(true)} style={{ width: "100%", marginBottom: 14, padding: "11px 0", borderRadius: 10, border: `1px solid ${COLORS.lime}`, background: COLORS.limeDark, color: COLORS.lime, fontWeight: 700, fontSize: 13, cursor: "pointer" }}>📺 Ver en modo TV</button>
+        )}
+        {tvOpen && (
+          <SessionTvModal teamId={tv.teamId} teamName={tv.teamName} date={date} sessionType={session.sessionType || ""} blocks={tvBlocks} roster={tv.roster} myUsername={tv.myUsername} onClose={() => setTvOpen(false)} />
+        )}
+        {doble && <div style={{ fontSize: 12, fontWeight: 700, color: COLORS.lime, marginBottom: 8 }}>1ª SESIÓN</div>}
         {renderContent()}
+        {doble && (
+          <>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: INTENSITY_LEVELS[doble.intensity]?.color || COLORS.lime }}>2ª SESIÓN</div>
+              {doble.duration > 0 && <div style={{ fontSize: 11, color: COLORS.text }}>{doble.duration} min</div>}
+            </div>
+            {renderContent(JSON.stringify({ blocks: doble.blocks || [] }))}
+          </>
+        )}
 
         {/* Nota del atleta editable (solo para el propio atleta) */}
         {session.allowPlayerNote && user && (

@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { COLORS, TEAM_KINDS, INTENSITY_LEVELS, WEEKDAY_LABELS } from "@/lib/constants";
-import { todayStr, addDays, mondayOf, weekDates, weekNumberFrom, fmtDateLong, fmtDateShort, weekdayLabel, firstOfMonth, addMonths, monthLabel, monthGridDates } from "@/lib/utils";
+import { todayStr, addDays, mondayOf, weekDates, weekNumberFrom, fmtDateLong, fmtDateShort, weekdayLabel, firstOfMonth, addMonths, monthLabel, monthGridDates, seasonStartFor, getDoble } from "@/lib/utils";
 import { getTeam, getPlayerProfile, loadPlayerWellness, loadPlayerRpe, loadTeamSessions, getReminderSettings, saveReminderSettings, loadMesocycles, getPlayerAlertsForPlayer, dismissPlayerAlert, getAllPlayerProfiles, getUsersDisplayNames } from "@/lib/db";
 import TopBar from "./TopBar";
 import Avatar from "./Avatar";
@@ -9,7 +9,6 @@ import WellnessForm from "./WellnessForm";
 import RpeForm from "./RpeForm";
 import SessionDetailModal from "./SessionDetailModal";
 import PlayerMyData from "./PlayerMyData";
-import SessionTvModal from "./SessionTvModal";
 
 function parseMatchDesc(raw) {
   try {
@@ -125,7 +124,7 @@ export default function PlayerDashboard({ user, onLogout }) {
       </div>
 
       <div style={{ display: "flex", gap: 6, marginBottom: 20, background: COLORS.panel, borderRadius: 12, padding: 4, overflowX: "auto", scrollbarWidth: "none" }}>
-        {[{ id: "today", label: "Hoy" }, { id: "sesiones", label: "📺 Sesiones" }, { id: "calendar", label: "Planificación" }, { id: "mydata", label: "Mis datos" }, { id: "settings", label: "Notificaciones" }].map((t) => (
+        {[{ id: "today", label: "Hoy" }, { id: "calendar", label: "Planificación" }, { id: "mydata", label: "Mis datos" }, { id: "settings", label: "Notificaciones" }].map((t) => (
           <button key={t.id} onClick={() => setTab(t.id)} style={{
             flex: 1, padding: "8px 0", borderRadius: 9, border: "none", fontSize: 12, fontWeight: 600,
             background: tab === t.id ? COLORS.panelRaised : "transparent",
@@ -143,6 +142,7 @@ export default function PlayerDashboard({ user, onLogout }) {
           user={user}
           team={team}
           session={todaySession}
+          tv={{ teamId: team.teamId, teamName: team.name, roster: enrichedRoster, myUsername: user.username }}
           wellnessDone={todayWellnessDone}
           rpeDone={todayRpeDone}
           existingWellness={myWellness.find((e) => e.date === todayStr())}
@@ -155,8 +155,7 @@ export default function PlayerDashboard({ user, onLogout }) {
           existingYesterdayRpe={myRpe.find((e) => e.date === yesterdayStr)}
         />
       )}
-      {tab === "sesiones" && <PlayerSessionsView sessions={sessions} team={team} roster={enrichedRoster} myUsername={user.username} />}
-      {tab === "calendar" && <PlayerCalendar sessions={sessions} team={team} user={user} rpe={rpe} refreshData={refreshData} profile={profile} />}
+      {tab === "calendar" && <PlayerCalendar sessions={sessions} team={team} user={user} rpe={rpe} refreshData={refreshData} profile={profile} roster={enrichedRoster} />}
       {tab === "mydata" && <PlayerMyData user={user} team={team} onProfileUpdate={(p) => { setProfile(p); refreshData(); }} />}
       {tab === "settings" && <ReminderSettings username={user.username} />}
       {showHelp && <HelpPanel onClose={() => setShowHelp(false)} mode="player" />}
@@ -319,7 +318,7 @@ function AlertBanner({ alert, onDismiss }) {
   );
 }
 
-function PlayerToday({ user, team, session, wellnessDone, rpeDone, existingWellness, existingRpe, refreshData, alerts = [], onDismissAlert, showYesterdayRpe, yesterdaySession, existingYesterdayRpe }) {
+function PlayerToday({ user, team, session, wellnessDone, rpeDone, existingWellness, existingRpe, refreshData, alerts = [], onDismissAlert, showYesterdayRpe, yesterdaySession, existingYesterdayRpe, tv }) {
   const [showDetail, setShowDetail] = useState(false);
 
   const alertBanners = alerts.length > 0 ? (
@@ -386,7 +385,7 @@ function PlayerToday({ user, team, session, wellnessDone, rpeDone, existingWelln
         </div>
       </button>
 
-      {showDetail && <SessionDetailModal date={session.date} session={session} onClose={() => setShowDetail(false)} user={user} />}
+      {showDetail && <SessionDetailModal date={session.date} session={session} onClose={() => setShowDetail(false)} user={user} tv={tv} />}
 
       {(() => {
         const isMatch = session.sessionType && (session.sessionType.includes("MD(H)") || session.sessionType.includes("MD(A)"));
@@ -447,73 +446,6 @@ function PlayerStepCard({ stepNumber, title, subtitle, done, locked, lockedMessa
   );
 }
 
-// ── Vista de sesiones en formato TV para el jugador ──────────────────────────
-function getSessionBlocks(session) {
-  if (!session?.description) return [];
-  try {
-    const p = JSON.parse(session.description);
-    return p.blocks || [];
-  } catch { return []; }
-}
-
-function PlayerSessionsView({ sessions, team, roster, myUsername }) {
-  const [openDate, setOpenDate] = useState(null);
-  const today = todayStr();
-
-  // Sesiones con contenido (bloques o descripción), ordenadas de más reciente a más antigua
-  const withContent = sessions
-    .filter((s) => !s.isRest && s.date && (getSessionBlocks(s).length > 0 || s.description))
-    .sort((a, b) => b.date.localeCompare(a.date));
-
-  const openSession = withContent.find((s) => s.date === openDate);
-
-  if (withContent.length === 0) {
-    return <div style={{ color: COLORS.text, fontSize: 14, textAlign: "center", padding: "2rem 0", opacity: 0.6 }}>Aún no hay sesiones guardadas con contenido.</div>;
-  }
-
-  return (
-    <div>
-      <div style={{ fontSize: 12, color: COLORS.text, opacity: 0.6, marginBottom: 12 }}>
-        {withContent.length} {withContent.length === 1 ? "sesión guardada" : "sesiones guardadas"}. Pulsa cualquiera para verla en formato TV.
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {withContent.map((s) => {
-          const isToday = s.date === today;
-          const blocks = getSessionBlocks(s);
-          const nEx = blocks.reduce((n, b) => n + (b.exercises || []).length, 0);
-          return (
-            <button key={s.date} onClick={() => setOpenDate(s.date)}
-              style={{ display: "flex", alignItems: "center", gap: 12, background: isToday ? COLORS.limeDark : COLORS.panelRaised, border: `1px solid ${isToday ? COLORS.lime : COLORS.line}`, borderRadius: 12, padding: "12px 14px", cursor: "pointer", textAlign: "left", width: "100%" }}>
-              <span style={{ fontSize: 22 }}>📺</span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 700, fontSize: 15, color: isToday ? COLORS.lime : COLORS.text }}>
-                  {s.sessionType || "Sesión"}{isToday ? " · HOY" : ""}
-                </div>
-                <div style={{ fontSize: 12, color: COLORS.text, opacity: 0.7 }}>{fmtDateLong(s.date)}</div>
-                {nEx > 0 && <div style={{ fontSize: 11, color: COLORS.text, opacity: 0.5, marginTop: 2 }}>{blocks.length} bloque{blocks.length !== 1 ? "s" : ""} · {nEx} ejercicio{nEx !== 1 ? "s" : ""}</div>}
-              </div>
-              <span style={{ fontSize: 18, opacity: 0.5 }}>›</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {openDate && openSession && (
-        <SessionTvModal
-          teamId={team.teamId}
-          teamName={team.name}
-          date={openDate}
-          sessionType={openSession.sessionType || ""}
-          blocks={getSessionBlocks(openSession)}
-          roster={roster}
-          myUsername={myUsername}
-          onClose={() => setOpenDate(null)}
-        />
-      )}
-    </div>
-  );
-}
-
 const WEEK_TYPE_COLORS = { carga: "#ff9f40", sobrecarga: "#ff5a5f", descarga: "#60a5fa" };
 const WEEK_TYPE_LABELS = { carga: "Carga", sobrecarga: "Sobrecarga", descarga: "Descarga" };
 const MENSTRUAL_PHASES_FULL = [
@@ -523,7 +455,7 @@ const MENSTRUAL_PHASES_FULL = [
   { emoji: "💙", label: "Semana 2ª Post Sangrado", fase: "Fase Lútea Temprana", metabolismo: "Bajada del Estrógeno y Subida de la Progesterona (Aumento del Metabolismo de Ácidos Grasos)", type: "descarga" },
 ];
 
-function PlayerCalendar({ sessions, team, user, rpe = [], refreshData, profile = null }) {
+function PlayerCalendar({ sessions, team, user, rpe = [], refreshData, profile = null, roster = [] }) {
   const tStr = todayStr;
   const wdLabel = weekdayLabel;
 
@@ -585,7 +517,7 @@ function PlayerCalendar({ sessions, team, user, rpe = [], refreshData, profile =
   };
 
   const days = weekDates(weekMonday);
-  const effectiveFirstMonday = (team && team.firstMonday) || mondayOf(tStr());
+  const effectiveFirstMonday = seasonStartFor(team, weekMonday) || mondayOf(tStr());
   const weekNum = weekNumberFrom(effectiveFirstMonday, weekMonday);
   const monthCells = useMemo(() => monthGridDates(monthAnchor), [monthAnchor]);
   const sessionByDate = useMemo(() => {
@@ -820,7 +752,7 @@ function PlayerCalendar({ sessions, team, user, rpe = [], refreshData, profile =
                   const gScore = matchScoreLabel(gMatchInfo, group.sessionType);
                   return (
                   <div onClick={() => openDetail(date, group)} style={{ borderRadius: 6, padding: "5px 3px", textAlign: "center", width: "100%", background: intensity ? intensity.dark : COLORS.panelRaised, cursor: "pointer" }}>
-                    <div style={{ fontFamily: "'Oswald', sans-serif", fontSize: 11, fontWeight: 600, color: intensity ? intensity.color : COLORS.text }}>{group.isRest ? "Descanso" : group.sessionType}</div>
+                    <div style={{ fontFamily: "'Oswald', sans-serif", fontSize: 11, fontWeight: 600, color: intensity ? intensity.color : COLORS.text }}>{group.isRest ? "Descanso" : group.sessionType}{getDoble(group.description) ? " ×2" : ""}</div>
                     {(team.kind || "equipo") === "equipo" ? (
                       <>
                         {gMatchInfo?.rivalPhoto && <div style={{ display: "flex", justifyContent: "center", marginTop: 3 }}><img src={gMatchInfo.rivalPhoto} alt="" style={{ width: 22, height: 22, objectFit: "contain", borderRadius: 3 }} /></div>}
@@ -884,7 +816,7 @@ function PlayerCalendar({ sessions, team, user, rpe = [], refreshData, profile =
                     const mScore = matchScoreLabel(mMatchInfo, group.sessionType);
                     return (
                     <div onClick={() => openDetail(date, group)} style={{ fontSize: 9, fontWeight: 600, padding: "2px 4px", borderRadius: 5, width: "100%", textAlign: "center", background: intensity ? intensity.dark : COLORS.panelRaised, color: intensity ? intensity.color : COLORS.text, cursor: "pointer" }}>
-                      <div>{group.isRest ? "Desc." : group.sessionType}</div>
+                      <div>{group.isRest ? "Desc." : group.sessionType}{getDoble(group.description) ? " ×2" : ""}</div>
                       {(team.kind || "equipo") === "equipo" ? (
                         <>
                           {mMatchInfo?.rivalPhoto && <div style={{ display: "flex", justifyContent: "center", marginTop: 2 }}><img src={mMatchInfo.rivalPhoto} alt="" style={{ width: 18, height: 18, objectFit: "contain", borderRadius: 3 }} /></div>}
@@ -921,6 +853,7 @@ function PlayerCalendar({ sessions, team, user, rpe = [], refreshData, profile =
           onClose={() => { setDetailDate(null); setDetailSession(null); }}
           refreshData={refreshData}
           user={user}
+          tv={{ teamId: team.teamId, teamName: team.name, roster, myUsername: user.username }}
         />
       )}
     </div>

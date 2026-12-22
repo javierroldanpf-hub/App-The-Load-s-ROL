@@ -1,8 +1,10 @@
 "use client";
 import { useState, useCallback, useEffect } from "react";
-import { COLORS } from "@/lib/constants";
-import { pitchProfile, SPORT_EMOJIS } from "@/lib/pitchPositions";
+import { COLORS, LATERALITY_OPTIONS } from "@/lib/constants";
+import { pitchProfile } from "@/lib/pitchPositions";
 import { savePlayerProfile, loadPlayerWellness, loadPlayerRpe } from "@/lib/db";
+import { todayStr, addDays, weightedWellnessScore, acwr, sessionLoad } from "@/lib/utils";
+import { BUILT_IN_METRICS, metricSeries } from "@/lib/physical";
 import Avatar from "./Avatar";
 
 const T = COLORS.text;
@@ -246,38 +248,13 @@ const LINE_LABEL = {
   fr: "DELAN", sl: "2ª", tr: "3ª", hv: "MEDIO", tq: "3/4", fb: "ZAG",
 };
 
-function CampoView({ players, team, campoMode, onPlayerClick }) {
+function CampoView({ players, team, onPlayerClick }) {
   const profile = pitchProfile(team);
   const [formationId, setFormationId] = useState(profile.defaultFormation);
   const [reorderKey, setReorderKey] = useState(0);
   const injuredPlayers = team.injuredPlayers || [];
 
   const reorder = useCallback(() => setReorderKey((k) => k + 1), []);
-
-  // GPS/App: sin campo
-  if (!profile.field) {
-    return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {players.map((pl) => {
-          const st = playerStatus(pl, injuredPlayers);
-          return (
-            <div key={pl.username} onClick={() => onPlayerClick(pl, st)} style={{ display: "flex", alignItems: "center", gap: 10, background: COLORS.panelRaised, borderRadius: 10, padding: "10px 12px", cursor: "pointer" }}>
-              <div style={{ width: 36, height: 36, borderRadius: 7, overflow: "hidden", border: `2px solid ${st.injured ? "#ef4444" : "#4ade80"}`, background: "rgba(0,0,0,0.3)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                {pl.photoUrl ? <img src={pl.photoUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ fontSize: 13, fontWeight: 700, color: T }}>{(pl.displayName || pl.username || "?").slice(0, 2).toUpperCase()}</span>}
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: T }}>{pl.displayName || pl.username}</div>
-                {pl.position && <div style={{ fontSize: 11, color: T, opacity: 0.6 }}>{pl.position}</div>}
-              </div>
-              {st.injured && <span>🩹</span>}
-              {st.lowWellness && !st.injured && <span>⚠️</span>}
-              {st.hasUnread && <span>💬</span>}
-            </div>
-          );
-        })}
-      </div>
-    );
-  }
 
   const formation = profile.formations.find((f) => f.id === formationId) || profile.formations[0];
 
@@ -312,19 +289,6 @@ function CampoView({ players, team, campoMode, onPlayerClick }) {
   const orderedLines = [...profile.lines].reverse();
   const fieldBg = FIELD_BG[profile.field] || FIELD_BG.football;
 
-  // For "alineación por estado de forma": sort players by wellness desc within each line
-  let displayMap = finalMap;
-  if (campoMode === "forma") {
-    displayMap = {};
-    for (const [line, pls] of Object.entries(finalMap)) {
-      displayMap[line] = [...pls].sort((a, b) => {
-        const wa = typeof a.wellnessToday === "number" ? a.wellnessToday : 3;
-        const wb = typeof b.wellnessToday === "number" ? b.wellnessToday : 3;
-        return wb - wa;
-      });
-    }
-  }
-
   return (
     <div>
       {/* Formation + reorder row */}
@@ -354,7 +318,7 @@ function CampoView({ players, team, campoMode, onPlayerClick }) {
         {/* Lines (rows) top=att, bottom=gk */}
         <div style={{ display: "flex", flexDirection: "column", padding: "10px 6px" }}>
           {orderedLines.map((lineId) => {
-            const linePlayers = displayMap[lineId] || [];
+            const linePlayers = finalMap[lineId] || [];
             if (!linePlayers.length && !formation?.lines?.find((l) => l.line === lineId)) return null;
             const label = LINE_LABEL[lineId] || lineId.toUpperCase();
             return (
@@ -394,117 +358,183 @@ function CampoView({ players, team, campoMode, onPlayerClick }) {
   );
 }
 
-// ─── Vista de fotos ───────────────────────────────────────────────────────────
-function FotosView({ players, team, onPlayerClick }) {
-  const injuredPlayers = team.injuredPlayers || [];
+// ─── Vista lista ──────────────────────────────────────────────────────────────
+const SHORT = { totalDistance: "DT", hsr: "HSR", sprintDistance: "Sprint", accelerations: "ACC", decelerations: "DCC", sprints: "Sprints", hmld: "HMLD" };
+
+const ratioColor = (v) => (v == null ? T : v > 1.5 ? COLORS.coral : v > 1.3 ? COLORS.amber : v < 0.8 ? COLORS.blue : COLORS.lime);
+const avg = (list) => (list.length ? list.reduce((s, v) => s + v, 0) / list.length : null);
+
+/** Variables de carga de un jugador para su tarjeta. */
+function playerLoads(username, { wellness, rpe, allPhysical, team }) {
+  const today = todayStr();
+  const weekAgo = addDays(today, -6);
+  const inWeek = (e) => e.username === username && e.date >= weekAgo && e.date <= today;
+  const ws = avg(wellness.filter(inWeek).map(weightedWellnessScore));
+  const rpeWeek = avg(rpe.filter(inWeek).map((e) => e.rpe));
+  const ac = acwr(rpe.filter((e) => e.username === username).map((e) => ({ date: e.date, load: sessionLoad(e) })), today);
+
+  // Carga externa (GPS): A/C con 4 o más registros en 28 días; si no, el último valor
+  const gps = [
+    ...BUILT_IN_METRICS.filter((m) => m.category === "Carga externa"),
+    ...(team.customGpsDefs || []).map((d) => ({ key: d.id, label: d.name, unit: d.unit || "" })),
+  ];
+  const chips = gps.map((m) => {
+    const series = metricSeries(allPhysical, username, m.key);
+    if (!series.length) return null;
+    const label = SHORT[m.key] || m.label;
+    const recent = series.filter((p) => p.date >= addDays(today, -27) && p.date <= today);
+    const ratio = recent.length >= 4 ? acwr(series.map((p) => ({ date: p.date, load: p.value })), today) : null;
+    if (ratio != null) return { key: m.key, label: `${label} A/C`, value: ratio.toFixed(2), color: ratioColor(ratio) };
+    const last = series[series.length - 1];
+    return { key: m.key, label: `${label} ${last.date.slice(8)}/${last.date.slice(5, 7)}`, value: `${last.value}${m.unit ? ` ${m.unit}` : ""}`, color: T };
+  }).filter(Boolean);
+
+  return { ws, rpeWeek, ac, chips };
+}
+
+function Box({ label, value, color }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(100px, 1fr))", gap: 10 }}>
-      {players.map((pl) => {
-        const st = playerStatus(pl, injuredPlayers);
-        const initials = (pl.displayName || pl.username || "?").split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
-        return (
-          <div key={pl.username} onClick={() => onPlayerClick(pl, st)} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, background: COLORS.panelRaised, borderRadius: 10, padding: "12px 8px", border: st.injured ? `1px solid ${COLORS.coral}` : `1px solid ${COLORS.line}`, cursor: "pointer" }}>
-            <div style={{ position: "relative" }}>
-              <div style={{ width: 54, height: 54, borderRadius: 10, overflow: "hidden", border: `2px solid ${st.injured ? "#ef4444" : st.available ? "#4ade80" : COLORS.line}`, background: "rgba(0,0,0,0.3)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                {pl.photoUrl ? <img src={pl.photoUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ fontSize: 18, fontWeight: 700, color: T }}>{initials}</span>}
-              </div>
-              {st.injured && <span style={{ position: "absolute", bottom: -3, right: -3, fontSize: 11 }}>🩹</span>}
-              {st.lowWellness && !st.injured && <span style={{ position: "absolute", bottom: -3, right: -3, fontSize: 11 }}>⚠️</span>}
-              {st.hasUnread && <span style={{ position: "absolute", top: -3, right: -3, fontSize: 10 }}>💬</span>}
-            </div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: T, textAlign: "center", lineHeight: 1.2 }}>{pl.displayName || pl.username}</div>
-            {pl.position && <div style={{ fontSize: 10, color: T, opacity: 0.6, textAlign: "center" }}>{pl.position}</div>}
-          </div>
-        );
-      })}
+    <div style={{ background: COLORS.panel, border: `1px solid ${COLORS.line}`, borderRadius: 8, padding: "5px 8px", flex: 1, minWidth: 72 }}>
+      <div style={{ fontSize: 9, color: T }}>{label}</div>
+      <div style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 700, fontSize: 17, color }}>{value}</div>
     </div>
   );
 }
 
-// ─── Editar posiciones ────────────────────────────────────────────────────────
-function PosicionesView({ players, team, teamId, onPlayersUpdate }) {
+function ListaView({ players, team, data, onPlayerClick, onOpenStatus, onEditPersonal, onOpenPhysical, readOnly }) {
+  const [sort, setSort] = useState("posicion");
+  const injuredPlayers = team.injuredPlayers || [];
   const profile = pitchProfile(team);
-  const [saving, setSaving] = useState({});
-  const [local, setLocal] = useState(() => Object.fromEntries(players.map((pl) => [pl.username, pl.position || ""])));
-  const [saved, setSaved] = useState({});
+  const rows = players.map((pl) => ({ pl, st: playerStatus(pl, injuredPlayers), load: playerLoads(pl.username, { ...data, team }) }));
+  const byName = (a, b) => (a.pl.displayName || a.pl.username).localeCompare(b.pl.displayName || b.pl.username);
+  const posRank = (pl) => {
+    const slot = profile.classify(pl.position || "");
+    // De portero/atrás a delantera
+    return slot ? (profile.lines.length - profile.lines.indexOf(slot.line)) * 10 + slot.order : 999;
+  };
+  rows.sort((a, b) => {
+    if (sort === "posicion") return (profile.id.startsWith("rugby") ? -1 : 1) * (posRank(a.pl) - posRank(b.pl)) || byName(a, b);
+    if (sort === "ac") return (b.load.ac ?? -1) - (a.load.ac ?? -1) || byName(a, b);
+    if (sort === "ws") return (a.load.ws ?? 99) - (b.load.ws ?? 99) || byName(a, b);
+    return byName(a, b);
+  });
+  const today = todayStr();
+  const btn = { padding: "7px 11px", borderRadius: 8, border: `1px solid ${COLORS.line}`, background: COLORS.panel, color: T, fontSize: 11, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" };
 
-  const handleSave = async (pl) => {
-    setSaving((s) => ({ ...s, [pl.username]: true }));
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+        <span style={{ fontSize: 11, color: T, fontWeight: 700, letterSpacing: 1 }}>ORDENAR</span>
+        <select value={sort} onChange={(e) => setSort(e.target.value)} style={{ padding: "5px 10px", borderRadius: 8, background: COLORS.panelRaised, border: `1px solid ${COLORS.line}`, color: T, fontSize: 12, outline: "none" }}>
+          <option value="posicion">Posición</option>
+          <option value="nombre">Nombre</option>
+          <option value="ac">A/C (más alto primero)</option>
+          <option value="ws">Wellness (más bajo primero)</option>
+        </select>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 10 }}>
+        {rows.map(({ pl, st, load }) => {
+          const wToday = data.wellness.find((e) => e.username === pl.username && e.date === today);
+          const rToday = data.rpe.find((e) => e.username === pl.username && e.date === today);
+          return (
+            <div key={pl.username} style={{ background: COLORS.panelRaised, borderRadius: 12, padding: 12, border: `1px solid ${st.injured ? COLORS.coral : COLORS.line}`, minWidth: 0 }}>
+              <div onClick={() => onPlayerClick(pl, st)} style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer", marginBottom: 8 }}>
+                <Avatar name={pl.displayName || pl.username} photoUrl={pl.photoUrl} size={44} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: T, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{pl.displayName || pl.username}</div>
+                  <div style={{ fontSize: 11, color: T }}>{pl.position || "Sin posición"} {st.injured && "🩹"} {st.lowWellness && !st.injured && "⚠️"} {st.hasUnread && "💬"}</div>
+                </div>
+                <span style={{ fontSize: 11, color: T, border: `1px solid ${COLORS.line}`, borderRadius: 7, padding: "3px 7px", whiteSpace: "nowrap" }}>W {wToday ? weightedWellnessScore(wToday).toFixed(1) : "–"}</span>
+                <span style={{ fontSize: 11, color: T, border: `1px solid ${COLORS.line}`, borderRadius: 7, padding: "3px 7px", whiteSpace: "nowrap" }}>RPE {rToday ? rToday.rpe : "–"}</span>
+              </div>
+              <div style={{ display: "flex", gap: 5, marginBottom: 6 }}>
+                <Box label="WS · sem." value={load.ws != null ? load.ws.toFixed(1) : "–"} color={load.ws == null ? T : load.ws >= 7.5 ? COLORS.lime : load.ws >= 5 ? "#f2c63c" : COLORS.coral} />
+                <Box label="RPE · sem." value={load.rpeWeek != null ? load.rpeWeek.toFixed(1) : "–"} color={load.rpeWeek == null ? T : load.rpeWeek <= 6 ? COLORS.lime : load.rpeWeek <= 7.5 ? "#f2c63c" : COLORS.coral} />
+                <Box label="A/C sRPE" value={load.ac != null ? load.ac.toFixed(2) : "–"} color={ratioColor(load.ac)} />
+              </div>
+              {load.chips.length > 0 && (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginBottom: 6 }}>
+                  {load.chips.map((c) => <Box key={c.key} label={c.label} value={c.value} color={c.color} />)}
+                </div>
+              )}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 5, marginTop: 8 }}>
+                <button onClick={() => onOpenStatus?.(pl)} title="Estado individual" aria-label="Estado individual" style={{ ...btn, flex: 1 }}>📊<span className="tb-label"> Estado individual</span></button>
+                <button onClick={() => onEditPersonal(pl)} title="Datos personales" aria-label="Datos personales" style={{ ...btn, flex: 1 }}>👤<span className="tb-label"> Datos personales</span></button>
+                <button onClick={() => onOpenPhysical?.(pl)} title="Editar datos físicos" aria-label="Editar datos físicos" style={{ ...btn, flex: 1 }}>{readOnly ? "📏" : "✏️"}<span className="tb-label"> Datos físicos</span></button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─── Datos personales ─────────────────────────────────────────────────────────
+function PersonalModal({ player, team, teamId, profile, readOnly, onSaved, onClose }) {
+  const sport = pitchProfile(team);
+  const positions = team.positions?.length ? team.positions : sport.positions;
+  const [form, setForm] = useState({
+    position: player.position || "", birthDate: profile?.birthDate || "", height: profile?.height || "",
+    dominantLeg: profile?.dominantLeg || "", dominantArm: profile?.dominantArm || "",
+  });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const inp = { width: "100%", padding: "9px 10px", borderRadius: 9, background: "#1c2128", border: `1px solid ${COLORS.line}`, color: T, fontSize: 13, outline: "none", boxSizing: "border-box" };
+  const field = (label, node) => (<div style={{ marginBottom: 10 }}><div style={{ fontSize: 11, color: T, marginBottom: 4 }}>{label}</div>{node}</div>);
+  const sides = (k) => (
+    <select value={form[k]} onChange={set(k)} disabled={readOnly} style={inp}>
+      <option value="">—</option>{LATERALITY_OPTIONS.map((o) => <option key={o} value={o}>{o}</option>)}
+    </select>
+  );
+
+  const save = async () => {
+    setSaving(true); setError("");
     try {
-      await savePlayerProfile({ teamId, username: pl.username, displayName: pl.displayName, photoUrl: pl.photoUrl || null, position: local[pl.username] || null });
-      setSaved((s) => ({ ...s, [pl.username]: true }));
-      setTimeout(() => setSaved((s) => ({ ...s, [pl.username]: false })), 1800);
-      if (onPlayersUpdate) onPlayersUpdate();
-    } catch (e) { console.error(e); }
-    finally { setSaving((s) => ({ ...s, [pl.username]: false })); }
+      // Se conserva el resto del perfil: guardar sustituye la ficha completa
+      await savePlayerProfile({
+        ...(profile || {}), teamId, username: player.username, displayName: profile?.displayName || player.displayName, photoUrl: profile?.photoUrl || player.photoUrl || null,
+        position: form.position || null, birthDate: form.birthDate || null, height: form.height ? parseFloat(form.height) : null,
+        dominantLeg: form.dominantLeg || null, dominantArm: form.dominantArm || null, ts: Date.now(),
+      });
+      await onSaved?.();
+      onClose();
+    } catch (e) { setError(`No se pudo guardar: ${e.message || e}`); setSaving(false); }
   };
 
-  const inp = { width: "100%", padding: "7px 10px", borderRadius: 8, background: "#1c2128", border: `1px solid ${COLORS.line}`, color: T, fontSize: 12, outline: "none", boxSizing: "border-box" };
-
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      {players.map((pl) => (
-        <div key={pl.username} style={{ display: "flex", alignItems: "center", gap: 10, background: COLORS.panelRaised, borderRadius: 10, padding: "10px 12px" }}>
-          <Avatar name={pl.displayName || pl.username} photoUrl={pl.photoUrl} size={34} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: T, marginBottom: 4 }}>{pl.displayName || pl.username}</div>
-            {profile.positions && profile.positions.length > 0 ? (
-              <select value={local[pl.username] || ""} onChange={(e) => setLocal((l) => ({ ...l, [pl.username]: e.target.value }))} style={{ ...inp, padding: "5px 8px" }}>
-                <option value="">— Sin posición —</option>
-                {profile.positions.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
-            ) : (
-              <input value={local[pl.username] || ""} onChange={(e) => setLocal((l) => ({ ...l, [pl.username]: e.target.value }))} placeholder="Escribe la posición..." style={inp} />
-            )}
-          </div>
-          <button onClick={() => handleSave(pl)} disabled={saving[pl.username]} style={{ padding: "6px 12px", borderRadius: 8, border: `1px solid ${saved[pl.username] ? COLORS.lime : COLORS.line}`, background: saved[pl.username] ? COLORS.lime : "transparent", color: saved[pl.username] ? "#14171c" : T, fontSize: 12, fontWeight: 700, cursor: "pointer", flexShrink: 0, opacity: saving[pl.username] ? 0.5 : 1 }}>
-            {saved[pl.username] ? "✓" : "Guardar"}
-          </button>
+    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.75)", zIndex: 3000, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
+      <div style={{ background: COLORS.panel, border: `1px solid ${COLORS.line}`, borderRadius: 16, padding: 18, width: "100%", maxWidth: 360, maxHeight: "90vh", overflowY: "auto" }}>
+        <div style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 700, fontSize: 17, color: T, marginBottom: 14 }}>{player.displayName || player.username}</div>
+        {field("Posición", (
+          <select value={form.position} onChange={set("position")} disabled={readOnly} style={inp}>
+            <option value="">— Sin posición —</option>
+            {[...new Set([...positions, ...(form.position ? [form.position] : [])])].map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+        ))}
+        {field("Fecha de nacimiento", <input type="date" value={form.birthDate} onChange={set("birthDate")} disabled={readOnly} style={{ ...inp, colorScheme: "dark" }} />)}
+        {field("Altura (cm)", <input type="number" inputMode="decimal" value={form.height} onChange={set("height")} disabled={readOnly} style={inp} />)}
+        {field("Pierna dominante", sides("dominantLeg"))}
+        {field("Brazo dominante", sides("dominantArm"))}
+        {error && <div style={{ color: COLORS.coral, fontSize: 12, marginBottom: 8 }}>{error}</div>}
+        <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
+          <button onClick={onClose} style={{ flex: 1, padding: "11px 0", borderRadius: 10, border: `1px solid ${COLORS.line}`, background: "transparent", color: T, fontWeight: 600, cursor: "pointer" }}>Cerrar</button>
+          {!readOnly && <button onClick={save} disabled={saving} style={{ flex: 1, padding: "11px 0", borderRadius: 10, border: "none", background: COLORS.lime, color: "#14171c", fontWeight: 700, cursor: "pointer", opacity: saving ? 0.6 : 1 }}>{saving ? "Guardando..." : "💾 Guardar"}</button>}
         </div>
-      ))}
-    </div>
-  );
-}
-
-// ─── Vista lista ──────────────────────────────────────────────────────────────
-function ListaView({ players, team, onPlayerClick }) {
-  const injuredPlayers = team.injuredPlayers || [];
-  const sorted = [...players].sort((a, b) => (a.displayName || a.username).localeCompare(b.displayName || b.username));
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      {sorted.map((pl) => {
-        const st = playerStatus(pl, injuredPlayers);
-        return (
-          <div key={pl.username} onClick={() => onPlayerClick && onPlayerClick(pl, st)} style={{ display: "flex", alignItems: "center", gap: 10, background: COLORS.panelRaised, borderRadius: 10, padding: "10px 12px", border: st.injured ? `1px solid ${COLORS.coral}44` : "none", cursor: "pointer" }}>
-            <Avatar name={pl.displayName || pl.username} photoUrl={pl.photoUrl} size={36} />
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: T }}>{pl.displayName || pl.username}</div>
-              {pl.position && <div style={{ fontSize: 11, color: T, opacity: 0.6 }}>{pl.position}</div>}
-            </div>
-            {st.available && !st.injured && <span style={{ fontSize: 10, color: "#4ade80" }}>●</span>}
-            {st.injured && <span style={{ fontSize: 14 }}>🩹</span>}
-            {st.lowWellness && !st.injured && <span>⚠️</span>}
-            {st.hasUnread && <span>💬</span>}
-          </div>
-        );
-      })}
+      </div>
     </div>
   );
 }
 
 // ─── Componente principal ─────────────────────────────────────────────────────
-export default function SquadTab({ team, teamId, players, onPlayersUpdate, readOnly = false }) {
-  const kind = team.kind || "equipo";
-  const isEquipo = kind === "equipo";
-
-  // Top-level: Campo / Lista
+export default function SquadTab({ team, teamId, players, onPlayersUpdate, readOnly = false, wellness = [], rpe = [], allPhysical = [], playerProfiles = {}, onOpenStatus, onOpenPhysical }) {
   const [viewMode, setViewMode] = useState("campo");
-  // Campo sub: campograma / forma / posiciones / fotos
-  const [campoSub, setCampoSub] = useState("campograma");
 
   // Player detail modal
   const [modalPlayer, setModalPlayer] = useState(null);
   const [modalStatus, setModalStatus] = useState(null);
+  const [personal, setPersonal] = useState(null);
   const openModal = useCallback((pl, st) => { setModalPlayer(pl); setModalStatus(st); }, []);
   const closeModal = useCallback(() => setModalPlayer(null), []);
 
@@ -516,54 +546,34 @@ export default function SquadTab({ team, teamId, players, onPlayersUpdate, readO
     );
   }
 
-  if (!isEquipo) {
-    return (
-      <>
-        <ListaView players={players} team={team} onPlayerClick={openModal} />
-        {modalPlayer && <PlayerModal player={modalPlayer} status={modalStatus} teamId={teamId} onClose={closeModal} />}
-      </>
-    );
-  }
+  // Estado de hoy y mensajes sin leer, para los iconos del campo y la lista
+  const today = todayStr();
+  const enriched = players.map((pl) => {
+    const w = wellness.find((e) => e.username === pl.username && e.date === today);
+    return {
+      ...pl,
+      wellnessToday: w ? (w.sueno + w.fatiga + w.estres + w.dolor + w.animo) / 5 : null,
+      hasUnread: [...wellness, ...rpe].some((e) => e.username === pl.username && e.comment && !e.commentRead),
+    };
+  });
 
   return (
     <div>
-      {/* Top toggle: Campo / Lista */}
       <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
-        {[{ id: "campo", label: "🏟 Campo" }, { id: "lista", label: "≡ Lista" }].map(({ id, label }) => (
+        {[{ id: "campo", label: "🏟 Campograma" }, { id: "lista", label: "≡ Lista" }].map(({ id, label }) => (
           <button key={id} onClick={() => setViewMode(id)} style={{ padding: "7px 16px", borderRadius: 9, border: `1px solid ${viewMode === id ? COLORS.lime : COLORS.line}`, background: viewMode === id ? COLORS.lime + "22" : "transparent", color: viewMode === id ? COLORS.lime : T, fontSize: 13, fontWeight: viewMode === id ? 700 : 400, cursor: "pointer" }}>
             {label}
           </button>
         ))}
       </div>
 
-      {/* Campo sub-tabs */}
-      {viewMode === "campo" && (
-        <>
-          <div style={{ display: "flex", gap: 4, background: COLORS.panelRaised, borderRadius: 10, padding: 4, marginBottom: 14 }}>
-            {[
-              { id: "campograma", label: "🏟 Campograma (toda la plantilla)" },
-              { id: "forma",      label: "📊 Alineación por estado de forma" },
-              { id: "fotos",      label: "📷 Fotos" },
-              ...(!readOnly ? [{ id: "posiciones", label: "✎ Posiciones" }] : []),
-            ].map((t) => (
-              <button key={t.id} onClick={() => setCampoSub(t.id)} style={{ flex: 1, padding: "7px 4px", borderRadius: 7, border: "none", fontSize: 10, fontWeight: 600, background: campoSub === t.id ? COLORS.panel : "transparent", color: campoSub === t.id ? T : COLORS.textDim, cursor: "pointer", whiteSpace: "nowrap" }}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          {(campoSub === "campograma" || campoSub === "forma") && (
-            <CampoView players={players} team={team} campoMode={campoSub} onPlayerClick={openModal} />
-          )}
-          {campoSub === "fotos" && <FotosView players={players} team={team} onPlayerClick={openModal} />}
-          {campoSub === "posiciones" && !readOnly && <PosicionesView players={players} team={team} teamId={teamId} onPlayersUpdate={onPlayersUpdate} />}
-          {campoSub === "posiciones" && readOnly && <ListaView players={players} team={team} onPlayerClick={openModal} />}
-        </>
+      {viewMode === "campo" && <CampoView players={enriched} team={team} onPlayerClick={openModal} />}
+      {viewMode === "lista" && (
+        <ListaView players={enriched} team={team} data={{ wellness, rpe, allPhysical }} readOnly={readOnly}
+          onPlayerClick={openModal} onOpenStatus={onOpenStatus} onEditPersonal={setPersonal} onOpenPhysical={onOpenPhysical} />
       )}
 
-      {viewMode === "lista" && <ListaView players={players} team={team} onPlayerClick={openModal} />}
-
-      {/* Modal detalle */}
+      {personal && <PersonalModal player={personal} team={team} teamId={teamId} profile={playerProfiles[personal.username]} readOnly={readOnly} onSaved={onPlayersUpdate} onClose={() => setPersonal(null)} />}
       {modalPlayer && <PlayerModal player={modalPlayer} status={modalStatus} teamId={teamId} onClose={closeModal} />}
     </div>
   );

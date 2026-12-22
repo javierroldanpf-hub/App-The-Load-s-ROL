@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import { COLORS, TEAM_KINDS, DEFAULT_POSITIONS, INTENSITY_LEVELS } from "@/lib/constants";
 import { genTeamCode } from "@/lib/utils";
 import { inputStyle, primaryBtn, ghostBtn } from "@/lib/utils";
-import { getTeam, saveTeam, getTeamIdByCode, saveUser, getSession } from "@/lib/db";
+import { getTeam, saveTeam, getTeamIdByCode, saveUser, getSession, countUnreadMessages } from "@/lib/db";
 import SessionDetailModal from "./SessionDetailModal";
 import { SPORTS, SPORT_EMOJIS } from "@/lib/pitchPositions";
 import TopBar from "./TopBar";
@@ -31,6 +31,7 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
   const [newTeamName, setNewTeamName] = useState("");
   const [newTeamKind, setNewTeamKind] = useState("equipo");
   const [error, setError] = useState("");
+  const [unread, setUnread] = useState({});
 
   const teamIds = user.team_ids || user.teamIds || [];
 
@@ -44,6 +45,8 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
     const sessEntries = await Promise.all(validTeams.map(async (t) => [t.teamId, await getSession(t.teamId, today)]));
     setTodaySessions(Object.fromEntries(sessEntries.filter(([, s]) => s)));
     setLoading(false);
+    const counts = await Promise.all(validTeams.map(async (t) => [t.teamId, await countUnreadMessages(t.teamId)]));
+    setUnread(Object.fromEntries(counts));
   }, [JSON.stringify(teamIds)]);
 
   useEffect(() => { loadTeams(); }, [loadTeams]);
@@ -245,7 +248,14 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
                   <button onClick={() => onEnterTeam(t.teamId)} style={{ background: "none", border: "none", color: COLORS.text, textAlign: "left", cursor: "pointer", flex: 1, display: "flex", alignItems: "center", gap: 10 }}>
                     <Avatar name={t.name} photoUrl={t.crestUrl} size={36} square />
                     <div>
-                      <div style={{ fontWeight: 600, fontSize: 16 }}>{t.name}</div>
+                      <div style={{ fontWeight: 600, fontSize: 16, display: "flex", alignItems: "center", gap: 7 }}>
+                        {t.name}
+                        {unread[t.teamId] > 0 && (
+                          <span title={`${unread[t.teamId]} mensajes sin leer`} style={{ background: "#e53e3e", color: "#fff", fontSize: 10, fontWeight: 800, borderRadius: 999, minWidth: 18, height: 18, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0 5px", lineHeight: 1, flexShrink: 0 }}>
+                            {unread[t.teamId]}
+                          </span>
+                        )}
+                      </div>
                       <div style={{ fontSize: 12, color: COLORS.text, marginTop: 3 }}>
                         {kindDef.label} · {(t.roster || []).length} {(t.roster || []).length === 1 ? kindDef.memberLabel : kindDef.memberLabelPlural}
                       </div>
@@ -270,7 +280,6 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
                         placeholder={t.name}
                         style={{ ...inputStyle, flex: 1, fontSize: 13, padding: "8px 12px" }}
                       />
-                      <button onClick={() => handleUpdateName(t.teamId)} style={{ padding: "8px 14px", borderRadius: 10, border: "none", background: COLORS.lime, color: "#14171c", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>Guardar</button>
                     </div>
                     {/* Cambiar tipo */}
                     <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
@@ -304,6 +313,16 @@ export default function CoachTeamPicker({ user, onUserUpdate, onEnterTeam, onLog
                         </button>
                       )}
                     </div>
+                    <button
+                      onClick={async () => {
+                        // Tipo, deporte y foto se guardan al tocarlos; aquí se guarda el nombre y se cierra.
+                        if (editingName.trim() && editingName.trim() !== t.name) await handleUpdateName(t.teamId);
+                        setEditingTeamId(null);
+                      }}
+                      style={{ width: "100%", marginTop: 14, padding: "11px 0", borderRadius: 10, border: "none", background: COLORS.lime, color: "#14171c", fontWeight: 700, fontSize: 14, cursor: "pointer" }}
+                    >
+                      💾 Guardar
+                    </button>
                   </div>
                 )}
               </div>
